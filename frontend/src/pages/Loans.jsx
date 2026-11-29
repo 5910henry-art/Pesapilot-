@@ -2784,6 +2784,26 @@ export default function Loans() {
                   />
                 </label>
 
+                {form.interest_method !== "none" && form.loan_type !== "interest_free" && (
+                  <div className="loans-rate-suggestions">
+                    <span className="loans-rate-suggestions-label">Suggested rates</span>
+                    <div className="loans-rate-suggestion-list">
+                      {["2", "5", "10", "15", "20", "25", "30"].map((rate) => (
+                        <button
+                          key={rate}
+                          type="button"
+                          className={`loans-rate-suggestion-chip${Number(form.interest_rate_percent) === Number(rate) ? " selected" : ""}`}
+                          aria-pressed={Number(form.interest_rate_percent) === Number(rate)}
+                          onClick={() => updateForm("interest_rate_percent", rate)}
+                        >
+                          {rate}%
+                        </button>
+                      ))}
+                    </div>
+                    <small>You can also enter a custom percentage above.</small>
+                  </div>
+                )}
+
                 <label>
                   Rate period
                   <select

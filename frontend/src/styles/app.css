@@ -23205,3 +23205,54 @@ button { font: inherit; cursor: pointer; }
   border-radius: 10px;
   transition: background .18s ease, box-shadow .18s ease, transform .18s ease;
 }
+
+
+/* Loan interest rate suggestions */
+.loans-page .loans-rate-suggestions {
+  display: grid;
+  gap: 8px;
+  margin: -4px 0 10px;
+}
+
+.loans-page .loans-rate-suggestions-label {
+  color: var(--muted-text, #87938c);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.loans-page .loans-rate-suggestion-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.loans-page .loans-rate-suggestion-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 12px;
+  border: 1px solid var(--border-color, #e1e9e3);
+  border-radius: 20px;
+  background: var(--surface, #fff);
+  color: var(--text-primary, #263a30);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.loans-page .loans-rate-suggestion-chip:hover,
+.loans-page .loans-rate-suggestion-chip.selected {
+  background: #edf6ef;
+  border-color: #8bb99a;
+}
+
+.loans-page .loans-rate-suggestion-chip.selected {
+  color: #28633c;
+  font-weight: 700;
+}
+
+.loans-page .loans-rate-suggestions small {
+  color: var(--muted-text, #87938c);
+  font-size: 10px;
+}
