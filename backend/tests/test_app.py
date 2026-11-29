@@ -11662,6 +11662,193 @@ class PesaPilotTestCase(unittest.TestCase):
                 [installment], [], 10001
             )
 
+    def test_non_linked_loan_disbursement_reversal_blocked_with_repayments(self):
+        loan, response = self.disburse_test_loan("borrowed")
+        self.assertEqual(response.status_code, 201, response.json)
+
+        record = LoanDisbursement.query.filter_by(
+            personal_loan_id=loan.id
+        ).one()
+
+        reversal = self.client.post(
+            f"/api/v1/finance/entries/{record.journal_entry_id}/reverse",
+            headers=self.headers,
+            json={"workspace_id": str(self.workspace.id)},
+        )
+
+        self.assertEqual(reversal.status_code, 409, reversal.json)
+
+        db.session.refresh(loan)
+        original = db.session.get(JournalEntry, record.journal_entry_id)
+
+        self.assertEqual(loan.status, "active")
+        self.assertEqual(original.status, "posted")
+
+    def test_non_linked_loan_disbursement_reversal_cancels_loan(self):
+        loan, installment, pending_payment = self.create_repayment_case(
+            "borrowed"
+        )
+
+        # This loan has no recorded repayments.
+        db.session.delete(pending_payment)
+        db.session.commit()
+
+        disbursement_response = self.client.post(
+            f"/api/v1/loans/{loan.id}/disburse",
+            headers=self.headers,
+            json={
+                "workspace_id": str(self.workspace.id),
+                "financial_account_id": str(self.source_account.id),
+                "disbursement_date": date.today().isoformat(),
+                "payment_method": "mobile_money",
+            },
+        )
+        self.assertEqual(
+            disbursement_response.status_code,
+            201,
+            disbursement_response.json,
+        )
+
+        record = LoanDisbursement.query.filter_by(
+            personal_loan_id=loan.id
+        ).one()
+
+        reversal = self.client.post(
+            f"/api/v1/finance/entries/{record.journal_entry_id}/reverse",
+            headers=self.headers,
+            json={
+                "workspace_id": str(self.workspace.id),
+                "reference": f"TEST-LOAN-REVERSAL-{uuid4().hex[:12]}",
+            },
+        )
+
+        self.assertEqual(reversal.status_code, 201, reversal.json)
+
+        db.session.refresh(loan)
+        original = db.session.get(JournalEntry, record.journal_entry_id)
+
+        self.assertEqual(loan.status, "cancelled")
+        self.assertEqual(original.status, "reversed")
+
+    def test_reversing_one_of_multiple_non_linked_repayments_preserves_other_allocation(self):
+        loan, installment, first_payment = self.create_repayment_case("borrowed")
+
+        first_payment.amount_minor = 3000
+        first_payment.principal_minor = 3000
+        first_payment.interest_minor = 0
+        first_payment.reference = "MULTI-REPAYMENT-ONE"
+        db.session.commit()
+
+        first_confirmed = confirm_loan_payment(
+            payment_id=first_payment.id,
+            workspace_id=self.workspace.id,
+            confirmed_by=self.user.id,
+            financial_account_id=self.source_account.id,
+        )
+        db.session.commit()
+
+        second_payment = LoanPayment(
+            workspace_id=self.workspace.id,
+            personal_loan_id=loan.id,
+            amount_minor=2000,
+            principal_minor=2000,
+            interest_minor=0,
+            payment_date=date.today(),
+            payment_method="cash",
+            payment_source="registered",
+            reference="MULTI-REPAYMENT-TWO",
+            status="pending",
+            recorded_by=self.user.id,
+        )
+        db.session.add(second_payment)
+        db.session.commit()
+
+        second_confirmed = confirm_loan_payment(
+            payment_id=second_payment.id,
+            workspace_id=self.workspace.id,
+            confirmed_by=self.user.id,
+            financial_account_id=self.source_account.id,
+        )
+        db.session.commit()
+
+        self.assertEqual(installment.paid_minor, 5000)
+        self.assertEqual(installment.status, "partially_paid")
+
+        reversal = self.client.post(
+            f"/api/v1/finance/entries/{first_confirmed.journal_entry_id}/reverse",
+            headers=self.headers,
+            json={
+                "workspace_id": str(self.workspace.id),
+                "reference": f"TEST-LOAN-REVERSAL-{uuid4().hex[:12]}",
+            },
+        )
+
+        self.assertEqual(reversal.status_code, 201, reversal.json)
+
+        db.session.refresh(loan)
+        db.session.refresh(installment)
+        db.session.refresh(first_payment)
+        db.session.refresh(second_payment)
+
+        self.assertEqual(first_payment.status, "reversed")
+        self.assertEqual(second_payment.status, "confirmed")
+        self.assertEqual(installment.paid_minor, 2000)
+        self.assertEqual(installment.status, "partially_paid")
+        self.assertEqual(loan.status, "active")
+        self.assertEqual(
+            installment.amount_minor - installment.paid_minor,
+            8000,
+        )
+
+        remaining_allocations = LoanPaymentAllocation.query.filter_by(
+            payment_id=second_payment.id,
+            status="confirmed",
+        ).all()
+        self.assertEqual(
+            sum(item.amount_minor for item in remaining_allocations),
+            2000,
+        )
+
+    def test_reversing_fully_paid_non_linked_loan_repayment_reopens_loan(self):
+        loan, installment, payment = self.create_repayment_case("borrowed")
+
+        confirmed = confirm_loan_payment(
+            payment_id=payment.id,
+            workspace_id=self.workspace.id,
+            confirmed_by=self.user.id,
+            financial_account_id=self.source_account.id,
+        )
+        db.session.commit()
+
+        self.assertEqual(confirmed.status, "confirmed")
+        self.assertEqual(loan.status, "paid")
+        self.assertEqual(installment.paid_minor, installment.amount_minor)
+        self.assertIsNotNone(confirmed.journal_entry_id)
+
+        original_entry_id = confirmed.journal_entry_id
+
+        reversal = self.client.post(
+            f"/api/v1/finance/entries/{original_entry_id}/reverse",
+            headers=self.headers,
+            json={
+                "workspace_id": str(self.workspace.id),
+                "reference": f"TEST-LOAN-REVERSAL-{uuid4().hex[:12]}",
+            },
+        )
+
+        self.assertEqual(reversal.status_code, 201, reversal.json)
+
+        db.session.refresh(loan)
+        db.session.refresh(installment)
+        db.session.refresh(payment)
+        original = db.session.get(JournalEntry, original_entry_id)
+
+        self.assertEqual(payment.status, "reversed")
+        self.assertEqual(original.status, "reversed")
+        self.assertEqual(installment.paid_minor, 0)
+        self.assertEqual(installment.status, "scheduled")
+        self.assertEqual(loan.status, "active")
+
     def test_partial_loan_repayment_updates_balance_and_accounting(self):
         loan, installment, original_payment = self.create_repayment_case(
             "borrowed"

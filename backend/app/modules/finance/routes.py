@@ -19,6 +19,9 @@ from app.models import (
     JournalLine,
     SavingsGoal,
     LoanPayment,
+    PersonalLoan,
+    LoanInstallment,
+    LoanPaymentAllocation,
     Workspace,
     UserProfile,
     ExpenseCategory,
@@ -1520,6 +1523,122 @@ def reverse_journal_entry(entry_id):
             ),
         }), 409
 
+    # NON_LINKED_PERSONAL_LOAN_REVERSAL_HANDLERS
+    loan_disbursement = (
+        LoanDisbursement.query
+        .filter_by(
+            workspace_id=workspace_id,
+            journal_entry_id=parsed_entry_id,
+        )
+        .with_for_update()
+        .first()
+    )
+
+    loan_payment = (
+        LoanPayment.query
+        .filter(
+            LoanPayment.workspace_id == workspace_id,
+            LoanPayment.journal_entry_id == parsed_entry_id,
+            LoanPayment.payment_source.in_(("registered", "external")),
+            LoanPayment.status == "confirmed",
+        )
+        .with_for_update()
+        .first()
+    )
+
+    if loan_disbursement and loan_payment:
+        return jsonify({
+            "success": False,
+            "message": "Invalid loan transaction association.",
+        }), 409
+
+    loan = None
+    installments = []
+
+    if loan_disbursement:
+        loan = (
+            PersonalLoan.query
+            .filter_by(
+                id=loan_disbursement.personal_loan_id,
+                workspace_id=workspace_id,
+            )
+            .with_for_update()
+            .first()
+        )
+
+        if loan is None:
+            return jsonify({
+                "success": False,
+                "message": "The associated personal loan could not be found.",
+            }), 404
+
+        repayments_exist = LoanPayment.query.filter(
+            LoanPayment.workspace_id == workspace_id,
+            LoanPayment.personal_loan_id == loan.id,
+            LoanPayment.status.notin_(("reversed", "failed")),
+        ).first()
+
+        if repayments_exist:
+            return jsonify({
+                "success": False,
+                "message": (
+                    "Reverse all recorded repayments before reversing "
+                    "this loan disbursement."
+                ),
+            }), 409
+
+        if loan.status not in ("active", "overdue"):
+            return jsonify({
+                "success": False,
+                "message": (
+                    "Only active or overdue non-linked loans can have "
+                    "their disbursement reversed."
+                ),
+            }), 409
+
+    elif loan_payment:
+        loan = (
+            PersonalLoan.query
+            .filter_by(
+                id=loan_payment.personal_loan_id,
+                workspace_id=workspace_id,
+            )
+            .with_for_update()
+            .first()
+        )
+
+        if loan is None:
+            return jsonify({
+                "success": False,
+                "message": "The associated personal loan could not be found.",
+            }), 404
+
+        if loan.status not in ("active", "overdue", "paid", "restructured"):
+            return jsonify({
+                "success": False,
+                "message": (
+                    "Repayments on this loan status cannot be reversed "
+                    "through the standard reversal process."
+                ),
+            }), 409
+
+        installments = (
+            LoanInstallment.query
+            .filter_by(
+                workspace_id=workspace_id,
+                personal_loan_id=loan.id,
+            )
+            .order_by(LoanInstallment.installment_number.asc())
+            .with_for_update()
+            .all()
+        )
+
+        if not installments:
+            return jsonify({
+                "success": False,
+                "message": "The loan has no repayment schedule to recalculate.",
+            }), 409
+
     date_value = data.get("transaction_date")
     transaction_date = None
 
@@ -1555,6 +1674,103 @@ def reverse_journal_entry(entry_id):
             description=data.get("description"),
             transaction_date=transaction_date,
         )
+
+        if loan_disbursement:
+            previous_status = loan.status
+            loan.status = "cancelled"
+
+            db.session.add(AuditLog(
+                workspace_id=workspace_id,
+                user_id=user_id,
+                action="personal_loan_disbursement_reversed",
+                resource_type="personal_loan",
+                resource_id=str(loan.id),
+                details={
+                    "disbursement_id": str(loan_disbursement.id),
+                    "original_journal_entry_id": str(parsed_entry_id),
+                    "reversal_journal_entry_id": str(reversal.id),
+                    "amount_minor": loan_disbursement.amount_minor,
+                    "previous_loan_status": previous_status,
+                    "new_loan_status": "cancelled",
+                },
+                ip_address=request.remote_addr,
+            ))
+
+        elif loan_payment:
+            previous_loan_status = loan.status
+            loan_payment.status = "reversed"
+
+            effective_date = (
+                transaction_date.date()
+                if transaction_date
+                else datetime.now(timezone.utc).date()
+            )
+
+            for installment in installments:
+                if installment.status == "waived":
+                    continue
+
+                confirmed_allocations = (
+                    db.session.query(
+                        func.coalesce(
+                            func.sum(LoanPaymentAllocation.amount_minor), 0
+                        )
+                    )
+                    .join(
+                        LoanPayment,
+                        LoanPayment.id == LoanPaymentAllocation.payment_id,
+                    )
+                    .filter(
+                        LoanPaymentAllocation.workspace_id == workspace_id,
+                        LoanPaymentAllocation.personal_loan_id == loan.id,
+                        LoanPaymentAllocation.installment_id == installment.id,
+                        LoanPaymentAllocation.status == "confirmed",
+                        LoanPayment.workspace_id == workspace_id,
+                        LoanPayment.personal_loan_id == loan.id,
+                        LoanPayment.status == "confirmed",
+                    )
+                    .scalar()
+                )
+
+                installment.paid_minor = int(confirmed_allocations or 0)
+
+                if installment.paid_minor >= installment.amount_minor:
+                    installment.status = "paid"
+                elif installment.due_date < effective_date:
+                    installment.status = "overdue"
+                elif installment.paid_minor > 0:
+                    installment.status = "partially_paid"
+                else:
+                    installment.status = "scheduled"
+
+            if all(
+                item.status in ("paid", "waived")
+                for item in installments
+            ):
+                loan.status = "paid"
+            elif previous_loan_status == "restructured":
+                loan.status = "restructured"
+            elif any(item.status == "overdue" for item in installments):
+                loan.status = "overdue"
+            else:
+                loan.status = "active"
+
+            db.session.add(AuditLog(
+                workspace_id=workspace_id,
+                user_id=user_id,
+                action="loan_payment_reversed",
+                resource_type="loan_payment",
+                resource_id=str(loan_payment.id),
+                details={
+                    "loan_id": str(loan.id),
+                    "amount_minor": loan_payment.amount_minor,
+                    "original_journal_entry_id": str(parsed_entry_id),
+                    "reversal_journal_entry_id": str(reversal.id),
+                    "previous_loan_status": previous_loan_status,
+                    "new_loan_status": loan.status,
+                },
+                ip_address=request.remote_addr,
+            ))
 
         db.session.commit()
 
