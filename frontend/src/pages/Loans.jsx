@@ -84,6 +84,49 @@ function defaultDueDate() {
   return `${year}-${month}-${day}`;
 }
 
+function calculateScheduleDates(startDate, frequency, countValue) {
+  if (!startDate || frequency === "one_time") return [];
+
+  const count = Number(countValue);
+  if (!Number.isInteger(count) || count < 1 || count > 1200) return [];
+
+  const [year, month, day] = startDate.split("-").map(Number);
+  if (!year || !month || !day) return [];
+
+  const start = new Date(Date.UTC(year, month - 1, day));
+  const result = [];
+
+  for (let number = 1; number <= count; number += 1) {
+    const date = new Date(start);
+
+    if (frequency === "weekly") {
+      date.setUTCDate(date.getUTCDate() + 7 * number);
+    } else if (frequency === "biweekly") {
+      date.setUTCDate(date.getUTCDate() + 14 * number);
+    } else if (frequency === "monthly" || frequency === "quarterly") {
+      const monthsToAdd = number * (frequency === "quarterly" ? 3 : 1);
+      const targetMonth = month - 1 + monthsToAdd;
+      const targetYear = year + Math.floor(targetMonth / 12);
+      const normalizedMonth = targetMonth % 12;
+      const lastDay = new Date(
+        Date.UTC(targetYear, normalizedMonth + 1, 0)
+      ).getUTCDate();
+
+      date.setUTCFullYear(
+        targetYear,
+        normalizedMonth,
+        Math.min(day, lastDay)
+      );
+    } else {
+      return [];
+    }
+
+    result.push(date.toISOString().slice(0, 10));
+  }
+
+  return result;
+}
+
 const INITIAL_FORM = {
   direction: "borrowed",
   counterparty_name: "",
@@ -366,6 +409,24 @@ export default function Loans() {
 
       if (field === "repayment_frequency" && value === "one_time") {
         next.term_count = "1";
+      }
+
+      const scheduleChanged = [
+        "repayment_frequency",
+        "term_count",
+        "start_date",
+      ].includes(field);
+
+      if (scheduleChanged && next.repayment_frequency !== "one_time") {
+        const dates = calculateScheduleDates(
+          next.start_date,
+          next.repayment_frequency,
+          next.term_count
+        );
+
+        if (dates.length) {
+          next.due_date = dates[dates.length - 1];
+        }
       }
 
       return next;
@@ -2862,8 +2923,40 @@ export default function Loans() {
                     min={form.start_date}
                     onChange={(event) => updateForm("due_date", event.target.value)}
                     required
+                    disabled={form.repayment_frequency !== "one_time"}
                   />
                 </label>
+
+                {form.repayment_frequency !== "one_time" && (() => {
+                  const dates = calculateScheduleDates(
+                    form.start_date,
+                    form.repayment_frequency,
+                    form.term_count
+                  );
+
+                  if (!dates.length) return null;
+
+                  const visibleDates = dates.slice(0, 6);
+
+                  return (
+                    <div className="loans-field-full loans-schedule-preview">
+                      <strong>Repayment date preview</strong>
+                      <ol>
+                        {visibleDates.map((date, index) => (
+                          <li key={`${date}-${index}`}>
+                            Instalment {index + 1}: {date}
+                          </li>
+                        ))}
+                      </ol>
+                      {dates.length > 6 && (
+                        <small>
+                          Showing first 6 of {dates.length} instalments.
+                          Final instalment: {dates[dates.length - 1]}
+                        </small>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 <label className="loans-field-full">
                   Description (optional)
