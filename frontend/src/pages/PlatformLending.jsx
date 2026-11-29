@@ -782,7 +782,7 @@ export default function PlatformLending() {
                       <h3>{product.name}</h3>
                       <p>{product.description || "A PesaPilot lending product."}</p>
                       <div className="lending-product-amount">
-                        <span>Product range (subject to affordability)</span>
+                        <span>Product range</span>
                         <strong>
                           {money(product.min_principal_minor, product.currency_code)}
                           {" – "}
@@ -831,31 +831,14 @@ export default function PlatformLending() {
               ) : eligibility.has_outstanding_balance ? (
                 <div className="lending-empty">
                   <AlertCircle size={34} />
-                  <h3>Outstanding repayments</h3>
-                  <p>{eligibility.message}</p>
-                  <p>
-                    Loan products will become available again after all outstanding
-                    balances and unpaid installments in this workspace are fully settled.
-                  </p>
+                  <h3>Loan products are currently unavailable</h3>
+                  <p>We are unable to offer loan products at this time. Please check again later.</p>
                 </div>
               ) : !eligibility.eligible ? (
                 <div className="lending-empty">
                   <AlertCircle size={34} />
-                  <h3>You are not currently eligible</h3>
-                  <p>{eligibility.message}</p>
-                  <p>
-                    Verified average monthly income: {money(
-                      eligibility.evidenced_average_monthly_income_minor,
-                      "KES"
-                    )}. Minimum required: {money(
-                      eligibility.minimum_average_monthly_income_minor,
-                      "KES"
-                    )}.
-                  </p>
-                  <p>
-                    Months with verified income: {eligibility.months_with_verified_income}
-                    {" of "}{eligibility.evidence_window_months}.
-                  </p>
+                  <h3>We are unable to offer loan products at this time</h3>
+                  <p>Your eligibility check is complete. Please check again later.</p>
                   <button
                     type="button"
                     className="lending-button lending-button-secondary"
@@ -873,7 +856,7 @@ export default function PlatformLending() {
                 <div className="lending-empty">
                   <Landmark size={34} />
                   <h3>No loan products available</h3>
-                  <p>You meet the income evidence requirement, but there are currently no active loan products. Please check again later.</p>
+                  <p>No loan products are currently available. Please check again later.</p>
                 </div>
               )}
             </>
@@ -1019,11 +1002,7 @@ export default function PlatformLending() {
             <p className="lending-muted">
               Product range: {money(selectedProduct.min_principal_minor, activeCurrency)}
               {" – "}{money(selectedProduct.max_principal_minor, activeCurrency)}.
-              Your borrowing limit is calculated from verified financial
-              records in the selected workspace and the repayment term you select. The product
-              maximum is not guaranteed. If your requested amount exceeds your
-              assessed limit, we will show you the maximum amount you qualify for.
-              All financial figures below must use {activeCurrency}.
+              Complete the application details below. All financial figures must use {activeCurrency}.
             </p>
 
             <h3>1. Applicant information</h3>
@@ -1157,9 +1136,7 @@ export default function PlatformLending() {
                 onChange={(e) => updateApplicationField("amount", e.target.value)}
                 placeholder="Enter amount" />
               <small>
-                You may request less than your personal qualified maximum,
-                but not more. Your exact limit depends on this repayment term
-                and your verified affordability assessment.
+                Enter an amount within the product range. The requested amount is subject to review.
               </small>
             </Field>
 
