@@ -2224,11 +2224,22 @@ def record_personal_loan_payment(loan_id):
         LoanInstallment.installment_number,
     ).all()
 
-    existing_allocations = LoanPaymentAllocation.query.filter(
-        LoanPaymentAllocation.workspace_id == workspace_id,
-        LoanPaymentAllocation.personal_loan_id == loan.id,
-        LoanPaymentAllocation.status.in_(("pending", "confirmed")),
-    ).all()
+    existing_allocations = (
+        LoanPaymentAllocation.query
+        .join(
+            LoanPayment,
+            LoanPayment.id == LoanPaymentAllocation.payment_id,
+        )
+        .filter(
+            LoanPaymentAllocation.workspace_id == workspace_id,
+            LoanPaymentAllocation.personal_loan_id == loan.id,
+            LoanPaymentAllocation.status.in_(("pending", "confirmed")),
+            LoanPayment.workspace_id == workspace_id,
+            LoanPayment.personal_loan_id == loan.id,
+            LoanPayment.status.in_(("pending", "confirmed")),
+        )
+        .all()
+    )
 
     try:
         allocations = build_payment_allocations(
@@ -3266,11 +3277,22 @@ def confirm_linked_loan_repayment(loan_id, payment_id):
         if not installments:
             return jsonify({"success": False, "message": "This loan has no repayment schedule."}), 409
 
-        confirmed_allocations = LoanPaymentAllocation.query.filter_by(
-            workspace_id=loan.workspace_id,
-            personal_loan_id=loan.id,
-            status="confirmed",
-        ).all()
+        confirmed_allocations = (
+            LoanPaymentAllocation.query
+            .join(
+                LoanPayment,
+                LoanPayment.id == LoanPaymentAllocation.payment_id,
+            )
+            .filter(
+                LoanPaymentAllocation.workspace_id == loan.workspace_id,
+                LoanPaymentAllocation.personal_loan_id == loan.id,
+                LoanPaymentAllocation.status == "confirmed",
+                LoanPayment.workspace_id == loan.workspace_id,
+                LoanPayment.personal_loan_id == loan.id,
+                LoanPayment.status == "confirmed",
+            )
+            .all()
+        )
 
         allocated_by_installment = {item.id: 0 for item in installments}
         for previous in confirmed_allocations:

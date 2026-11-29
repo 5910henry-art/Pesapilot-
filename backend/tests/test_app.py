@@ -11809,6 +11809,45 @@ class PesaPilotTestCase(unittest.TestCase):
             2000,
         )
 
+        # A reversed payment's historical allocation must not block a new repayment.
+        third_payment = LoanPayment(
+            workspace_id=self.workspace.id,
+            personal_loan_id=loan.id,
+            amount_minor=3000,
+            principal_minor=3000,
+            interest_minor=0,
+            payment_date=date.today(),
+            payment_method="cash",
+            payment_source="registered",
+            reference="MULTI-REPAYMENT-THREE",
+            status="pending",
+            recorded_by=self.user.id,
+        )
+        db.session.add(third_payment)
+        db.session.commit()
+
+        third_confirmed = confirm_loan_payment(
+            payment_id=third_payment.id,
+            workspace_id=self.workspace.id,
+            confirmed_by=self.user.id,
+            financial_account_id=self.source_account.id,
+        )
+        db.session.commit()
+
+        db.session.refresh(loan)
+        db.session.refresh(installment)
+        db.session.refresh(third_payment)
+
+        self.assertEqual(third_confirmed.status, "confirmed")
+        self.assertEqual(third_payment.status, "confirmed")
+        self.assertEqual(installment.paid_minor, 5000)
+        self.assertEqual(installment.status, "partially_paid")
+        self.assertEqual(loan.status, "active")
+        self.assertEqual(
+            installment.amount_minor - installment.paid_minor,
+            5000,
+        )
+
     def test_reversing_fully_paid_non_linked_loan_repayment_reopens_loan(self):
         loan, installment, payment = self.create_repayment_case("borrowed")
 

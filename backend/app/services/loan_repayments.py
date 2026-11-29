@@ -381,10 +381,17 @@ def confirm_loan_payment(
 
     previous_allocations = db.session.execute(
         select(LoanPaymentAllocation)
+        .join(
+            LoanPayment,
+            LoanPayment.id == LoanPaymentAllocation.payment_id,
+        )
         .where(
             LoanPaymentAllocation.workspace_id == workspace_id,
             LoanPaymentAllocation.personal_loan_id == loan.id,
             LoanPaymentAllocation.status == "confirmed",
+            LoanPayment.workspace_id == workspace_id,
+            LoanPayment.personal_loan_id == loan.id,
+            LoanPayment.status == "confirmed",
         )
     ).scalars().all()
 
