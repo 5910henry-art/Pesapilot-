@@ -1,0 +1,119 @@
+erDiagram
+    WORKSPACES ||--o{ FINANCIAL_ACCOUNTS : owns
+    WORKSPACES ||--o{ LEDGER_ACCOUNTS : owns
+    FINANCIAL_ACCOUNTS ||--o| LEDGER_ACCOUNTS : linked_account
+    WORKSPACES ||--o{ JOURNAL_ENTRIES : records
+    JOURNAL_ENTRIES ||--|{ JOURNAL_LINES : contains
+    LEDGER_ACCOUNTS ||--o{ JOURNAL_LINES : posts_to
+    WORKSPACES ||--o{ EXPENSE_CATEGORIES : defines
+    LEDGER_ACCOUNTS ||--o| EXPENSE_CATEGORIES : category_ledger
+    WORKSPACES ||--o{ BUDGETS : sets
+    EXPENSE_CATEGORIES ||--o{ BUDGETS : optional_category
+    BUDGETS ||--o{ BUDGET_CATEGORY_ALLOCATIONS : allocates
+    EXPENSE_CATEGORIES ||--o{ BUDGET_CATEGORY_ALLOCATIONS : receives
+    WORKSPACES ||--o{ SAVINGS_GOALS : owns
+    FINANCIAL_ACCOUNTS ||--o{ SAVINGS_GOALS : target_account
+    SAVINGS_GOALS ||--o{ SAVINGS_GOAL_MOVEMENTS : tracks
+    JOURNAL_ENTRIES ||--o| SAVINGS_GOAL_MOVEMENTS : records
+    WORKSPACES ||--o{ BILLS : issues
+    EXPENSE_CATEGORIES ||--o{ BILLS : categorizes
+    JOURNAL_ENTRIES ||--o| BILLS : records
+    BILLS ||--o{ BILL_PAYMENTS : receives
+    FINANCIAL_ACCOUNTS ||--o{ BILL_PAYMENTS : paid_from
+    JOURNAL_ENTRIES ||--o| BILL_PAYMENTS : records
+
+    WORKSPACES {
+        uuid id PK
+        string name
+        string workspace_type
+        string functional_currency
+    }
+    FINANCIAL_ACCOUNTS {
+        uuid id PK
+        uuid workspace_id FK
+        string name
+        string account_type
+        string currency_code
+        boolean is_active
+    }
+    LEDGER_ACCOUNTS {
+        uuid id PK
+        uuid workspace_id FK
+        uuid financial_account_id FK
+        string code
+        string account_class
+        string normal_balance
+        string currency
+    }
+    JOURNAL_ENTRIES {
+        uuid id PK
+        uuid workspace_id FK
+        string reference
+        string status
+        date transaction_date
+        uuid reversal_of_id FK
+    }
+    JOURNAL_LINES {
+        uuid id PK
+        uuid journal_entry_id FK
+        uuid ledger_account_id FK
+        bigint debit_minor
+        bigint credit_minor
+        bigint functional_debit_minor
+        bigint functional_credit_minor
+    }
+    EXPENSE_CATEGORIES {
+        uuid id PK
+        uuid workspace_id FK
+        uuid ledger_account_id FK
+        string name
+    }
+    BUDGETS {
+        uuid id PK
+        uuid workspace_id FK
+        uuid category_id FK
+        bigint amount_minor
+        date period_start
+        date period_end
+    }
+    BUDGET_CATEGORY_ALLOCATIONS {
+        uuid id PK
+        uuid workspace_id FK
+        uuid budget_id FK
+        uuid category_id FK
+        bigint amount_minor
+    }
+    SAVINGS_GOALS {
+        uuid id PK
+        uuid workspace_id FK
+        uuid financial_account_id FK
+        string name
+        bigint target_amount_minor
+        string status
+    }
+    SAVINGS_GOAL_MOVEMENTS {
+        uuid id PK
+        uuid workspace_id FK
+        uuid savings_goal_id FK
+        uuid journal_entry_id FK
+        bigint amount_minor
+        string operation
+    }
+    BILLS {
+        uuid id PK
+        uuid workspace_id FK
+        uuid category_id FK
+        uuid journal_entry_id FK
+        string title
+        bigint amount_minor
+        date due_date
+    }
+    BILL_PAYMENTS {
+        uuid id PK
+        uuid workspace_id FK
+        uuid bill_id FK
+        uuid financial_account_id FK
+        uuid journal_entry_id FK
+        bigint amount_minor
+        date payment_date
+    }

@@ -1,0 +1,72 @@
+erDiagram
+    WORKSPACES ||--o{ PERSONAL_LOANS : owns
+    USERS ||--o{ PERSONAL_LOANS : creates
+    PERSONAL_LOANS ||--o{ LOAN_INSTALLMENTS : schedules
+    PERSONAL_LOANS ||--o{ LOAN_DISBURSEMENTS : disbursed_by
+    PERSONAL_LOANS ||--o{ LOAN_PAYMENTS : receives
+    LOAN_PAYMENTS ||--o{ LOAN_PAYMENT_ALLOCATIONS : allocates
+    LOAN_INSTALLMENTS ||--o{ LOAN_PAYMENT_ALLOCATIONS : receives
+    WORKSPACES ||--o{ LINKED_LOAN_TRANSACTIONS : links
+
+    PERSONAL_LOANS {
+        uuid id PK
+        uuid workspace_id FK
+        uuid created_by FK
+        string direction
+        string loan_type
+        bigint principal_minor
+        string currency
+        string status
+        date start_date
+        date due_date
+    }
+    LOAN_INSTALLMENTS {
+        uuid id PK
+        uuid workspace_id FK
+        uuid personal_loan_id FK
+        integer installment_number
+        date due_date
+        bigint amount_minor
+        bigint paid_minor
+        string status
+    }
+    LOAN_DISBURSEMENTS {
+        uuid id PK
+        uuid workspace_id FK
+        uuid personal_loan_id FK
+        uuid financial_account_id FK
+        uuid journal_entry_id FK
+        bigint amount_minor
+        date disbursement_date
+    }
+    LOAN_PAYMENTS {
+        uuid id PK
+        uuid workspace_id FK
+        uuid personal_loan_id FK
+        uuid financial_account_id FK
+        uuid journal_entry_id FK
+        bigint amount_minor
+        bigint principal_minor
+        bigint interest_minor
+        string source
+        string status
+    }
+    LOAN_PAYMENT_ALLOCATIONS {
+        uuid id PK
+        uuid workspace_id FK
+        uuid loan_id FK
+        uuid payment_id FK
+        uuid installment_id FK
+        bigint amount_minor
+        string status
+    }
+    LINKED_LOAN_TRANSACTIONS {
+        uuid id PK
+        uuid initiating_workspace_id FK
+        uuid confirming_workspace_id FK
+        uuid initiating_account_id FK
+        uuid confirming_account_id FK
+        uuid disbursement_journal_id FK
+        uuid repayment_journal_id FK
+        string status
+    }

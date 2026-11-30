@@ -1,0 +1,49 @@
+erDiagram
+
+    USERS {
+        uuid id pk
+        string email unique
+        string phone unique
+        boolean is_active
+    }
+
+    USER_PROFILES {
+        uuid user_id pk
+        string first_name
+        string last_name
+        string timezone
+        string preferred_currency
+    }
+
+    WORKSPACES {
+        uuid id pk
+        string name
+        string workspace_type
+        string functional_currency
+    }
+
+    WORKSPACE_MEMBERS {
+        uuid id pk
+        uuid workspace_id fk
+        uuid user_id fk
+        string role
+        string workspace_id user_id unique
+    }
+
+    WORKSPACE_INVITATIONS {
+        uuid id pk
+        uuid workspace_id fk
+        string email
+        string role
+        string token_hash unique
+        string status
+        uuid invited_by fk
+        timestamptz expires_at
+    }
+
+    WORKSPACES }|-- { WORKSPACE_MEMBERS : membership
+    USERS }|-- { WORKSPACE_MEMBERS : membership
+    USERS ||-|| USER_PROFILES : profile
+    WORKSPACES ||-- { WORKSPACE_INVITATIONS : invitations
+
+    USERS ||-o { WORKSPACE_INVITATIONS : invited_by_user

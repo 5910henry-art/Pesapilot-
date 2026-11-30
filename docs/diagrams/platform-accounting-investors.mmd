@@ -1,0 +1,83 @@
+erDiagram
+    PLATFORM_FINANCIAL_ACCOUNTS ||--o{ PLATFORM_LEDGER_ACCOUNTS : supports
+    PLATFORM_JOURNAL_ENTRIES ||--|{ PLATFORM_JOURNAL_LINES : contains
+    PLATFORM_LEDGER_ACCOUNTS ||--o{ PLATFORM_JOURNAL_LINES : posts_to
+    PLATFORM_INVESTORS ||--o{ PLATFORM_INVESTOR_CONTRIBUTIONS : contributes
+    PLATFORM_INVESTORS ||--o{ PLATFORM_INVESTOR_WITHDRAWALS : withdraws
+    PLATFORM_FINANCIAL_ACCOUNTS ||--o{ PLATFORM_INVESTOR_CONTRIBUTIONS : receives
+    PLATFORM_FINANCIAL_ACCOUNTS ||--o{ PLATFORM_INVESTOR_WITHDRAWALS : pays
+    PLATFORM_JOURNAL_ENTRIES ||--o{ PLATFORM_INVESTOR_CONTRIBUTIONS : records
+    PLATFORM_JOURNAL_ENTRIES ||--o{ PLATFORM_INVESTOR_WITHDRAWALS : records
+    PLATFORM_INVESTORS ||--o{ PLATFORM_LOAN_FUNDING_ALLOCATIONS : funds
+    PLATFORM_LOAN_FUNDING_ALLOCATIONS ||--o{ PLATFORM_LOAN_FUNDING_RELEASES : releases
+    PLATFORM_LOANS ||--o{ PLATFORM_LOAN_FUNDING_ALLOCATIONS : funded_by
+    PLATFORM_LOAN_DISBURSEMENTS ||--o{ PLATFORM_LOAN_FUNDING_ALLOCATIONS : allocated_to
+    PLATFORM_LOAN_PAYMENTS ||--o{ PLATFORM_LOAN_FUNDING_RELEASES : repaid_from
+
+    PLATFORM_FINANCIAL_ACCOUNTS {
+        uuid id PK
+        string name
+        string account_type
+        string currency_code
+        boolean is_active
+    }
+    PLATFORM_LEDGER_ACCOUNTS {
+        uuid id PK
+        uuid platform_financial_account_id FK
+        string code
+        string account_class
+        string currency_code
+    }
+    PLATFORM_JOURNAL_ENTRIES {
+        uuid id PK
+        string reference
+        string status
+        date transaction_date
+        string functional_currency
+    }
+    PLATFORM_JOURNAL_LINES {
+        uuid id PK
+        uuid journal_entry_id FK
+        uuid ledger_account_id FK
+        bigint debit_minor
+        bigint credit_minor
+    }
+    PLATFORM_INVESTORS {
+        uuid id PK
+        string name
+        string email
+        boolean is_active
+    }
+    PLATFORM_INVESTOR_CONTRIBUTIONS {
+        uuid id PK
+        uuid investor_id FK
+        uuid financial_account_id FK
+        uuid journal_entry_id FK
+        bigint amount_minor
+        string status
+    }
+    PLATFORM_INVESTOR_WITHDRAWALS {
+        uuid id PK
+        uuid investor_id FK
+        uuid financial_account_id FK
+        uuid journal_entry_id FK
+        bigint amount_minor
+        string status
+    }
+    PLATFORM_LOAN_FUNDING_ALLOCATIONS {
+        uuid id PK
+        uuid loan_id FK
+        uuid disbursement_id FK
+        uuid investor_id FK
+        string funding_source
+        bigint amount_minor
+        bigint outstanding_minor
+    }
+    PLATFORM_LOAN_FUNDING_RELEASES {
+        uuid id PK
+        uuid loan_id FK
+        uuid payment_id FK
+        uuid allocation_id FK
+        bigint amount_minor
+        boolean is_reversed
+    }
