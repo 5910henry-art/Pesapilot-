@@ -117,11 +117,6 @@ export default function Login() {
   async function handlePasskeyLogin() {
     setError("");
 
-    if (!email.trim()) {
-      setError("Enter your email address first.");
-      return;
-    }
-
     if (!window.PublicKeyCredential || !navigator.credentials) {
       setError("Passkeys are not supported by this browser. Use your password instead.");
       return;
@@ -129,18 +124,11 @@ export default function Login() {
 
     setPasskeySubmitting(true);
     try {
-      const result = await authApi.passkeyLoginOptions({
-        email: email.trim(),
-      });
+      const result = await authApi.passkeyLoginOptions({});
       const publicKey = JSON.parse(result.options);
+      const challenge = publicKey.challenge;
 
-      publicKey.challenge = base64urlToBuffer(publicKey.challenge);
-      if (publicKey.allowCredentials) {
-        publicKey.allowCredentials = publicKey.allowCredentials.map((item) => ({
-          ...item,
-          id: base64urlToBuffer(item.id),
-        }));
-      }
+      publicKey.challenge = base64urlToBuffer(challenge);
 
       const credential = await navigator.credentials.get({ publicKey });
       if (!credential) {
@@ -148,8 +136,7 @@ export default function Login() {
       }
 
       const verified = await authApi.verifyPasskeyLogin({
-        email: email.trim(),
-        challenge: result.options && JSON.parse(result.options).challenge,
+        challenge,
         credential: serializePasskeyCredential(credential),
       });
 
