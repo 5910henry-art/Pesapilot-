@@ -807,6 +807,10 @@ export const platformOwnerApi = {
     );
   },
 
+  getOverview() {
+    return apiRequest("/platform/owner/reports/overview");
+  },
+
   getPortfolioReport() {
     return apiRequest("/platform/owner/reports/portfolio");
   },

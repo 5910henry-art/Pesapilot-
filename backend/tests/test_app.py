@@ -4171,6 +4171,94 @@ class PesaPilotTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 401)
 
 
+    def test_platform_owner_overview_returns_platform_stats_and_safe_activity(self):
+        db.session.add(PlatformAdmin(
+            user_id=self.user.id,
+            role="owner",
+            is_active=True,
+        ))
+
+        business = Workspace(
+            name="Overview Test Business",
+            workspace_type="business",
+            functional_currency="KES",
+        )
+        db.session.add(business)
+        db.session.flush()
+
+        db.session.add(WorkspaceMember(
+            workspace_id=business.id,
+            user_id=self.user.id,
+            role="owner",
+        ))
+
+        db.session.add(AuditLog(
+            workspace_id=business.id,
+            user_id=self.user.id,
+            action="business_workspace_created",
+            resource_type="workspace",
+            resource_id=str(business.id),
+            details={
+                "private_note": "must not be exposed",
+                "contact_value": "+254700000000",
+            },
+            ip_address="192.0.2.10",
+        ))
+        db.session.commit()
+
+        response = self.client.get(
+            "/api/v1/platform/owner/reports/overview",
+            headers=self.headers,
+        )
+
+        self.assertEqual(response.status_code, 200, response.json)
+        self.assertTrue(response.json["success"])
+
+        stats = response.json["stats"]
+        self.assertEqual(stats["registered_users"], 1)
+        self.assertEqual(stats["enabled_accounts"], 1)
+        self.assertEqual(stats["verified_emails"], 0)
+        self.assertEqual(stats["verified_phones"], 0)
+        self.assertEqual(stats["personal_workspaces"], 1)
+        self.assertEqual(stats["business_workspaces"], 1)
+        self.assertEqual(stats["workspace_memberships"], 2)
+
+        activity = response.json["recent_activity"]
+        matching_activity = [
+            event for event in activity
+            if event["action"] == "business_workspace_created"
+        ]
+        self.assertEqual(len(matching_activity), 1)
+        event = matching_activity[0]
+        self.assertEqual(event["resource_type"], "workspace")
+        self.assertEqual(event["actor"], self.user.email)
+
+        serialized_activity = str(activity)
+        self.assertNotIn("private_note", serialized_activity)
+        self.assertNotIn("contact_value", serialized_activity)
+        self.assertNotIn("+254700000000", serialized_activity)
+        self.assertNotIn("192.0.2.10", serialized_activity)
+        self.assertNotIn("resource_id", activity[0])
+        self.assertNotIn("details", activity[0])
+        self.assertNotIn("ip_address", activity[0])
+
+    def test_non_owner_cannot_access_platform_overview(self):
+        response = self.client.get(
+            "/api/v1/platform/owner/reports/overview",
+            headers=self.headers,
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(response.json["success"])
+
+    def test_platform_overview_requires_authentication(self):
+        response = self.client.get(
+            "/api/v1/platform/owner/reports/overview",
+        )
+
+        self.assertEqual(response.status_code, 401)
+
+
     def test_platform_owner_can_list_and_search_users_for_verification(self):
         db.session.add(PlatformAdmin(
             user_id=self.user.id,

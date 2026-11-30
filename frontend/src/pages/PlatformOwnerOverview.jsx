@@ -245,53 +245,129 @@ function PortfolioSection({ item }) {
 }
 
 export default function PlatformOwnerOverview() {
+  const [overview, setOverview] = useState(null);
   const [report, setReport] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [overviewLoading, setOverviewLoading] = useState(true);
+  const [portfolioLoading, setPortfolioLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState("");
+  const [overviewError, setOverviewError] = useState("");
+  const [portfolioError, setPortfolioError] = useState("");
 
-  async function loadReport(isRefresh = false) {
+  async function loadReports(isRefresh = false) {
     if (isRefresh) {
       setRefreshing(true);
     } else {
-      setLoading(true);
+      setOverviewLoading(true);
+      setPortfolioLoading(true);
     }
 
-    setError("");
+    setOverviewError("");
+    setPortfolioError("");
 
-    try {
-      const response = await platformOwnerApi.getPortfolioReport();
-      setReport(response);
-    } catch (err) {
-      setError(err.message || "Could not load the lending portfolio report.");
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
+    const results = await Promise.allSettled([
+      platformOwnerApi.getOverview(),
+      platformOwnerApi.getPortfolioReport(),
+    ]);
+
+    const [overviewResult, portfolioResult] = results;
+
+    if (overviewResult.status === "fulfilled") {
+      setOverview(overviewResult.value);
+    } else {
+      setOverviewError(
+        overviewResult.reason?.message || "Could not load platform statistics."
+      );
     }
+
+    if (portfolioResult.status === "fulfilled") {
+      setReport(portfolioResult.value);
+    } else {
+      setPortfolioError(
+        portfolioResult.reason?.message || "Could not load the lending portfolio report."
+      );
+    }
+
+    setOverviewLoading(false);
+    setPortfolioLoading(false);
+    setRefreshing(false);
   }
 
   useEffect(() => {
-    loadReport();
+    loadReports();
   }, []);
 
+  const stats = overview?.stats || {};
   const currencies = report?.currencies || [];
+  const recentActivity = overview?.recent_activity || [];
+
+  const platformMetrics = [
+    {
+      label: "Registered users",
+      value: stats.registered_users,
+      icon: BriefcaseBusiness,
+      tone: "blue",
+      detail: "All platform accounts",
+    },
+    {
+      label: "Enabled accounts",
+      value: stats.enabled_accounts,
+      icon: ShieldCheck,
+      tone: "green",
+      detail: "Accounts permitted to sign in",
+    },
+    {
+      label: "Verified emails",
+      value: stats.verified_emails,
+      icon: Activity,
+      tone: "purple",
+      detail: "Email addresses verified",
+    },
+    {
+      label: "Verified phones",
+      value: stats.verified_phones,
+      icon: Wallet,
+      tone: "amber",
+      detail: "Phone numbers verified",
+    },
+    {
+      label: "Personal workspaces",
+      value: stats.personal_workspaces,
+      icon: BriefcaseBusiness,
+      tone: "blue",
+      detail: "Personal environments",
+    },
+    {
+      label: "Business workspaces",
+      value: stats.business_workspaces,
+      icon: Landmark,
+      tone: "purple",
+      detail: "Business environments",
+    },
+    {
+      label: "Workspace memberships",
+      value: stats.workspace_memberships,
+      icon: ShieldCheck,
+      tone: "green",
+      detail: "User-to-workspace memberships",
+    },
+  ];
 
   return (
     <main className="platform-owner-page platform-owner-overview-page po-modern-overview">
       <header className="po-overview-hero">
         <div className="po-overview-hero-copy">
-          <span className="po-overview-eyebrow">PESAPILOT • LENDING MANAGEMENT</span>
-          <h1>Portfolio overview</h1>
+          <span className="po-overview-eyebrow">PESAPILOT • PLATFORM MANAGEMENT</span>
+          <h1>Platform overview</h1>
           <p>
-            Monitor lending performance, capital distribution and repayment activity.
+            Monitor platform accounts, workspaces, recent activity and lending performance.
           </p>
         </div>
 
         <button
           type="button"
           className="po-overview-refresh"
-          onClick={() => loadReport(true)}
-          disabled={loading || refreshing}
+          onClick={() => loadReports(true)}
+          disabled={overviewLoading || portfolioLoading || refreshing}
         >
           <RefreshCw
             size={15}
@@ -301,70 +377,170 @@ export default function PlatformOwnerOverview() {
         </button>
       </header>
 
-      {error && (
-        <div className="po-overview-error">
-          <AlertTriangle size={17} />
-          <span>{error}</span>
-          <button type="button" onClick={() => loadReport(true)}>
-            Try again
-          </button>
-        </div>
-      )}
-
-      {loading ? (
-        <div className="po-overview-loading">
-          <div className="po-overview-loading-icon">
-            <RefreshCw size={22} className="animate-spin" />
+      <section className="po-overview-currency-section">
+        <div className="po-overview-section-heading">
+          <div>
+            <span className="po-overview-eyebrow">PLATFORM SNAPSHOT</span>
+            <h2>Accounts and workspaces</h2>
           </div>
-          <strong>Loading portfolio</strong>
-          <span>Preparing your lending performance figures...</span>
-          <div className="po-overview-skeleton-grid">
-            {Array.from({ length: 8 }).map((_, index) => (
-              <div className="po-overview-skeleton" key={index} />
+          <span className="po-overview-currency-badge">
+            <Activity size={14} />
+            Platform-wide
+          </span>
+        </div>
+
+        {overviewError && (
+          <div className="po-overview-error">
+            <AlertTriangle size={17} />
+            <span>{overviewError}</span>
+            <button type="button" onClick={() => loadReports(true)}>
+              Try again
+            </button>
+          </div>
+        )}
+
+        {overviewLoading ? (
+          <div className="po-overview-loading">
+            <div className="po-overview-loading-icon">
+              <RefreshCw size={22} className="animate-spin" />
+            </div>
+            <strong>Loading platform snapshot</strong>
+            <span>Preparing account and workspace statistics...</span>
+          </div>
+        ) : overview ? (
+          <div className="po-overview-metrics">
+            {platformMetrics.map((metric) => (
+              <MetricCard
+                key={metric.label}
+                label={metric.label}
+                value={Number(metric.value || 0).toLocaleString("en-KE")}
+                detail={metric.detail}
+                icon={metric.icon}
+                tone={metric.tone}
+              />
             ))}
           </div>
-        </div>
-      ) : currencies.length === 0 ? (
-        <div className="po-overview-empty">
-          <span className="po-overview-empty-icon">
-            <BriefcaseBusiness size={25} />
-          </span>
-          <h2>No portfolio activity yet</h2>
-          <p>
-            Your portfolio figures will appear here once lending activity is recorded.
-          </p>
-          <button
-            type="button"
-            className="po-overview-refresh"
-            onClick={() => loadReport(true)}
-            disabled={refreshing}
-          >
-            <RefreshCw size={15} />
-            Refresh report
-          </button>
-        </div>
-      ) : (
-        <>
-          {currencies.map((item) => (
-            <PortfolioSection key={item.currency_code} item={item} />
-          ))}
+        ) : null}
+      </section>
 
-          <footer className="po-overview-footer">
-            <span>
-              <span className="po-live-dot" />
-              Portfolio report loaded
+      <section className="po-overview-currency-section">
+        <div className="po-overview-section-heading">
+          <div>
+            <span className="po-overview-eyebrow">PLATFORM AUDIT</span>
+            <h2>Recent activity</h2>
+          </div>
+          <span className="po-overview-currency-badge">
+            <Clock3 size={14} />
+            Latest 10 events
+          </span>
+        </div>
+
+        {overview && recentActivity.length === 0 && (
+          <div className="po-overview-empty">
+            <span className="po-overview-empty-icon">
+              <Activity size={25} />
             </span>
-            <span>
-              {report?.as_of_date
-                ? `Report date: ${report.as_of_date}`
-                : "Latest available report"}
+            <h2>No recorded activity yet</h2>
+            <p>Platform audit events will appear here as activity is recorded.</p>
+          </div>
+        )}
+
+        {recentActivity.length > 0 && (
+          <div className="po-overview-panel">
+            <div className="po-activity-list">
+              {recentActivity.map((event, index) => (
+                <div
+                  className="po-activity-row"
+                  key={`${event.created_at || "event"}-${index}`}
+                >
+                  <span className="po-overview-panel-icon">
+                    <Activity size={17} />
+                  </span>
+                  <div className="po-activity-copy">
+                    <strong>{String(event.action || "Platform activity").replaceAll("_", " ")}</strong>
+                    <span>
+                      {event.resource_type || "Platform"} · {event.actor || "System"}
+                    </span>
+                  </div>
+                  <time>
+                    {event.created_at
+                      ? new Date(event.created_at).toLocaleString("en-KE", {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        })
+                      : "Time unavailable"}
+                  </time>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+
+      <section className="po-overview-currency-section">
+        <div className="po-overview-section-heading">
+          <div>
+            <span className="po-overview-eyebrow">LENDING MANAGEMENT</span>
+            <h2>Lending portfolio</h2>
+          </div>
+        </div>
+
+        {portfolioError && (
+          <div className="po-overview-error">
+            <AlertTriangle size={17} />
+            <span>{portfolioError}</span>
+            <button type="button" onClick={() => loadReports(true)}>
+              Try again
+            </button>
+          </div>
+        )}
+
+        {portfolioLoading ? (
+          <div className="po-overview-loading">
+            <div className="po-overview-loading-icon">
+              <RefreshCw size={22} className="animate-spin" />
+            </div>
+            <strong>Loading lending portfolio</strong>
+            <span>Preparing lending performance figures...</span>
+            <div className="po-overview-skeleton-grid">
+              {Array.from({ length: 8 }).map((_, index) => (
+                <div className="po-overview-skeleton" key={index} />
+              ))}
+            </div>
+          </div>
+        ) : currencies.length > 0 ? (
+          currencies.map((item) => (
+            <PortfolioSection key={item.currency_code} item={item} />
+          ))
+        ) : !portfolioError ? (
+          <div className="po-overview-empty">
+            <span className="po-overview-empty-icon">
+              <BriefcaseBusiness size={25} />
             </span>
-            <span className="po-overview-footer-brand">
-              PesaPilot <ArrowUpRight size={13} />
-            </span>
-          </footer>
-        </>
-      )}
+            <h2>No portfolio activity yet</h2>
+            <p>
+              Lending portfolio figures will appear here once lending activity is recorded.
+            </p>
+          </div>
+        ) : null}
+      </section>
+
+      <footer className="po-overview-footer">
+        <span>
+          <span className="po-live-dot" />
+          Platform overview
+        </span>
+        <span>
+          {overview?.as_of
+            ? `Updated: ${new Date(overview.as_of).toLocaleString("en-KE")}`
+            : report?.as_of_date
+              ? `Portfolio date: ${report.as_of_date}`
+              : "Latest available data"}
+        </span>
+        <span className="po-overview-footer-brand">
+          PesaPilot <ArrowUpRight size={13} />
+        </span>
+      </footer>
     </main>
   );
 }

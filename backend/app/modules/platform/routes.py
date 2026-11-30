@@ -303,6 +303,59 @@ def manually_verify_user_contact(user_id, contact_type):
         }), 500
 
 
+@platform_bp.get("/owner/reports/overview")
+@platform_owner_required()
+def get_owner_platform_overview():
+    """Return platform-wide account, workspace, and recent activity metrics."""
+    try:
+        activity_rows = (
+            db.session.query(AuditLog, User.email)
+            .outerjoin(User, AuditLog.user_id == User.id)
+            .order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
+            .limit(10)
+            .all()
+        )
+
+        stats = {
+            "registered_users": User.query.count(),
+            "enabled_accounts": User.query.filter(User.is_active.is_(True)).count(),
+            "verified_emails": User.query.filter(User.email_verified.is_(True)).count(),
+            "verified_phones": User.query.filter(User.phone_verified.is_(True)).count(),
+            "personal_workspaces": Workspace.query.filter(
+                Workspace.workspace_type == "personal"
+            ).count(),
+            "business_workspaces": Workspace.query.filter(
+                Workspace.workspace_type == "business"
+            ).count(),
+            "workspace_memberships": WorkspaceMember.query.count(),
+        }
+
+        recent_activity = [
+            {
+                "action": log.action,
+                "resource_type": log.resource_type,
+                "actor": actor_email or "System",
+                "created_at": log.created_at.isoformat() if log.created_at else None,
+            }
+            for log, actor_email in activity_rows
+        ]
+
+        return jsonify({
+            "success": True,
+            "as_of": utc_now().isoformat(),
+            "stats": stats,
+            "recent_activity": recent_activity,
+        }), 200
+
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Platform overview report failed")
+        return jsonify({
+            "success": False,
+            "message": "Platform overview could not be generated.",
+        }), 500
+
+
 @platform_bp.get("/owner/reports/portfolio")
 @platform_owner_required()
 def get_owner_platform_portfolio_report():

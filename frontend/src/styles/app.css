@@ -23508,3 +23508,59 @@ button { font: inherit; cursor: pointer; }
     margin: auto 13px 13px;
   }
 }
+
+/* Platform Owner — recent activity */
+.platform-owner-shell .po-activity-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin-top: 14px;
+}
+
+.platform-owner-shell .po-activity-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  padding: 12px 0;
+  border-bottom: 1px solid rgba(148, 163, 184, .13);
+}
+
+.platform-owner-shell .po-activity-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.platform-owner-shell .po-activity-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.platform-owner-shell .po-activity-copy strong {
+  overflow-wrap: anywhere;
+  color: #e8eef9;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.platform-owner-shell .po-activity-copy span {
+  overflow-wrap: anywhere;
+  color: #91a2b9;
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+@media (max-width: 420px) {
+  .platform-owner-shell .po-activity-row {
+    align-items: flex-start;
+    gap: 9px;
+    padding: 10px 0;
+  }
+
+  .platform-owner-shell .po-activity-copy strong {
+    font-size: 11px;
+  }
+}
