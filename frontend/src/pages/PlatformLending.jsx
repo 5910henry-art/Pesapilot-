@@ -628,8 +628,14 @@ export default function PlatformLending() {
 
               <div className="lending-summary-grid">
                 <div className="lending-summary-card">
-                  <span>Outstanding balance</span>
-                  <strong>{money(detailLoan.outstanding_principal_minor, detailLoan.currency_code)}</strong>
+                  <span>Remaining repayment</span>
+                  <strong>{money(
+                    (loanDetails.installments || []).reduce(
+                      (total, item) => total + Math.max(0, Number(item.remaining_minor) || 0),
+                      0
+                    ),
+                    detailLoan.currency_code
+                  )}</strong>
                 </div>
                 <div className="lending-summary-card">
                   <span>Amount disbursed</span>
@@ -675,7 +681,7 @@ export default function PlatformLending() {
                 <div className="lending-info-grid">
                   <div><span>Approved principal</span><strong>{money(detailLoan.approved_principal_minor, detailLoan.currency_code)}</strong></div>
                   <div><span>Interest method</span><strong>{statusLabel(detailLoan.interest_method)}</strong></div>
-                  <div><span>Interest rate</span><strong>{detailLoan.interest_rate_percent}% {detailLoan.interest_rate_period || "monthly"}</strong></div>
+                  <div><span>Interest rate</span><strong>{Number(detailLoan.interest_rate_percent).toLocaleString(undefined, { maximumFractionDigits: 2 })}% {detailLoan.interest_rate_period || "monthly"}</strong></div>
                   <div><span>Repayment frequency</span><strong>{statusLabel(detailLoan.repayment_frequency)}</strong></div>
                   <div><span>Term</span><strong>{detailLoan.term_count} periods</strong></div>
                   <div><span>Due date</span><strong>{dateLabel(detailLoan.due_date)}</strong></div>
@@ -776,32 +782,58 @@ export default function PlatformLending() {
               {products.length ? (
                 <div className="lending-product-grid">
                   {products.map((product) => (
-                    <article className="lending-product-card" key={product.id}>
-                      <div className="lending-product-icon"><Landmark size={22} /></div>
-                      <div className="lending-product-code">{product.code}</div>
-                      <h3>{product.name}</h3>
-                      <p>{product.description || "A PesaPilot lending product."}</p>
-                      <div className="lending-product-amount">
-                        <span>Product range</span>
-                        <strong>
-                          {money(product.min_principal_minor, product.currency_code)}
-                          {" – "}
-                          {money(product.max_principal_minor, product.currency_code)}
-                        </strong>
+                    <article className="lending-product-card lending-product-card-premium" key={product.id}>
+                      <div className="lending-product-card-hero">
+                        <div className="lending-product-brand-row">
+                          <div className="lending-product-icon">
+                            <Landmark size={22} />
+                          </div>
+                          <span className="lending-product-brand">PESAPILOT CREDIT</span>
+                        </div>
+                        <div className="lending-product-code">{product.code}</div>
+                        <h3>{product.name}</h3>
+                        <p>{product.description || "A flexible PesaPilot lending product."}</p>
+                        <div className="lending-product-amount">
+                          <span>YOU CAN BORROW</span>
+                          <strong>
+                            {money(product.min_principal_minor, product.currency_code)}
+                            {" – "}
+                            {money(product.max_principal_minor, product.currency_code)}
+                          </strong>
+                        </div>
                       </div>
+
                       <div className="lending-product-meta">
-                        <div><span>Interest</span><strong>{product.interest_rate_percent}% {product.interest_rate_period || "monthly"} · {statusLabel(product.interest_method)}</strong></div>
-                        <div><span>Repayment</span><strong>{statusLabel(product.repayment_frequency)}</strong></div>
-                        <div><span>Term range</span><strong>{product.min_term_count}–{product.max_term_count} periods</strong></div>
-                        <div><span>Origination fee</span><strong>{money(product.origination_fee_minor, product.currency_code)}</strong></div>
+                        <div>
+                          <span>Interest rate</span>
+                          <strong>{product.interest_method === "none" ? "No interest" : `${Number(product.interest_rate_percent).toLocaleString(undefined, { maximumFractionDigits: 2 })}% ${product.interest_rate_period || "monthly"}`}</strong>
+                        </div>
+                        <div>
+                          <span>Interest method</span>
+                          <strong>{statusLabel(product.interest_method)}</strong>
+                        </div>
+                        <div>
+                          <span>Repayment</span>
+                          <strong>{statusLabel(product.repayment_frequency)}</strong>
+                        </div>
+                        <div>
+                          <span>Loan term</span>
+                          <strong>{product.min_term_count}–{product.max_term_count} {({ weekly: "weeks", biweekly: "fortnights", monthly: "months", quarterly: "quarters", daily: "days" })[product.repayment_frequency] || "periods"}</strong>
+                        </div>
+                        <div className="lending-product-fee-row">
+                          <span>Origination fee</span>
+                          <strong>{money(product.origination_fee_minor, product.currency_code)}</strong>
+                        </div>
                       </div>
+
                       <button
                         type="button"
-                        className="lending-button lending-button-primary lending-full-button"
+                        className="lending-button lending-button-primary lending-full-button lending-product-apply"
                         disabled={Boolean(pendingApplication)}
                         onClick={() => startApplication(product)}
                       >
-                        Apply for this loan <ChevronRight size={17} />
+                        {pendingApplication ? "Application pending" : "Apply for this loan"}
+                        <ChevronRight size={17} />
                       </button>
                     </article>
                   ))}
@@ -1146,7 +1178,7 @@ export default function PlatformLending() {
                 value={applicationForm.term_count}
                 onChange={(e) => updateApplicationField("term_count", e.target.value)} />
               <small>
-                Choose between {selectedProduct.min_term_count} and {selectedProduct.max_term_count} periods.
+                Choose between {selectedProduct.min_term_count} and {selectedProduct.max_term_count} {({ weekly: "weeks", biweekly: "fortnights", monthly: "months", quarterly: "quarters", daily: "days" })[selectedProduct.repayment_frequency] || "periods"}.
               </small>
             </Field>
 
