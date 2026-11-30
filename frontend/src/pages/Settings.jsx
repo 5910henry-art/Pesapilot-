@@ -26,7 +26,7 @@ function passkeyBufferToBase64url(buffer) {
   const bytes = new Uint8Array(buffer);
   let binary = "";
   bytes.forEach((byte) => { binary += String.fromCharCode(byte); });
-  return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
 function serializePasskeyRegistration(credential) {
