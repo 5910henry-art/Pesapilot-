@@ -298,3 +298,113 @@
 .auth-owner-mode .auth-switch {
   color: #64748b;
 }
+
+
+/* Refined PesaPilot login experience */
+.auth-page {
+  min-height: 100vh;
+  min-height: 100svh;
+  box-sizing: border-box;
+  padding: 32px 18px;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 460px;
+  box-sizing: border-box;
+  padding: 38px;
+  border-radius: 22px;
+  box-shadow: 0 22px 65px rgba(20, 45, 36, .09);
+}
+
+.auth-brand {
+  margin-bottom: 32px;
+}
+
+.auth-heading {
+  margin-bottom: 27px;
+}
+
+.auth-heading h1 {
+  line-height: 1.2;
+}
+
+.auth-form {
+  gap: 12px;
+}
+
+.auth-form input {
+  min-height: 52px;
+  border-radius: 11px;
+  box-sizing: border-box;
+}
+
+.auth-submit {
+  width: 100%;
+  min-height: 52px;
+  border-radius: 11px;
+  font-size: 14px;
+  transition: background .2s ease, border-color .2s ease,
+    color .2s ease, transform .15s ease;
+}
+
+.auth-submit:active {
+  transform: translateY(1px);
+}
+
+.auth-submit:focus-visible,
+.auth-brand-toggle:focus-visible {
+  outline: 3px solid rgba(8, 127, 91, .25);
+  outline-offset: 3px;
+}
+
+.auth-passkey {
+  margin-top: 12px;
+  background: #fff;
+  color: #087f5b;
+  border: 1px solid #b8dfd0;
+  gap: 10px;
+}
+
+.auth-passkey:hover {
+  background: #effaf5;
+  border-color: #087f5b;
+  color: #066b4d;
+}
+
+.auth-switch {
+  margin-top: 25px;
+}
+
+.auth-footer {
+  margin-top: 22px;
+}
+
+@media (max-width: 520px) {
+  .auth-page {
+    padding: 22px 16px;
+  }
+
+  .auth-card {
+    padding: 29px 23px;
+    border-radius: 19px;
+  }
+
+  .auth-brand {
+    margin-bottom: 29px;
+  }
+
+  .auth-heading h1 {
+    font-size: 25px;
+  }
+}
+
+@media (max-width: 360px) {
+  .auth-card {
+    padding: 25px 18px;
+  }
+
+  .auth-heading h1 {
+    font-size: 23px;
+  }
+}

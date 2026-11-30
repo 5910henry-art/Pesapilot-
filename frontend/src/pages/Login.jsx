@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { Wallet, Eye, EyeOff, ArrowRight } from "lucide-react";
+import { Wallet, Eye, EyeOff, ArrowRight, Fingerprint } from "lucide-react";
 import { useAuth } from "../context/useAuth";
 import { apiRequest, authApi } from "../api/client";
 import "./AuthPages.css";
@@ -251,12 +251,12 @@ export default function Login() {
 
         {!ownerMode && (
           <button
-            className="auth-submit"
+            className="auth-submit auth-passkey"
             type="button"
             onClick={handlePasskeyLogin}
             disabled={submitting || passkeySubmitting}
-            style={{ marginTop: "12px" }}
-          >
+            >
+            <Fingerprint size={19} />
             {passkeySubmitting ? "Checking passkey..." : "Sign in with passkey"}
           </button>
         )}
