@@ -304,6 +304,53 @@ export const authApi = {
     );
   },
 
+  listPasskeys() {
+    return apiRequest("/auth/passkeys");
+  },
+
+  passkeyRegistrationOptions() {
+    return apiRequest("/auth/passkeys/registration/options", {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  },
+
+  verifyPasskeyRegistration(payload) {
+    return apiRequest("/auth/passkeys/registration/verify", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  renamePasskey(id, name) {
+    return apiRequest(`/auth/passkeys/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ name }),
+    });
+  },
+
+  deletePasskey(id) {
+    return apiRequest(`/auth/passkeys/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+  },
+
+  passkeyLoginOptions(payload) {
+    return apiRequest("/auth/passkeys/login/options", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      skipRefresh: true,
+    });
+  },
+
+  verifyPasskeyLogin(payload) {
+    return apiRequest("/auth/passkeys/login/verify", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      skipRefresh: true,
+    });
+  },
+
   async logout() {
     const refreshToken = getRefreshToken();
 

@@ -17,8 +17,29 @@ from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from webauthn import (
+    generate_authentication_options,
+    generate_registration_options,
+    verify_authentication_response,
+    verify_registration_response,
+)
+from webauthn.helpers import (
+    base64url_to_bytes,
+    bytes_to_base64url,
+    options_to_json,
+)
+from webauthn.helpers.structs import (
+    AuthenticatorSelectionCriteria,
+    ResidentKeyRequirement,
+    UserVerificationRequirement,
+    AttestationConveyancePreference,
+    PublicKeyCredentialDescriptor,
+)
+
 from app.extensions import db
 from app.models import (
+    WebAuthnChallenge,
+    UserPasskey,
     BusinessProfile,
     User,
     UserProfile,
@@ -307,6 +328,463 @@ def get_bearer_token():
 # ---------------------------------------------------------
 # LOGIN
 # ---------------------------------------------------------
+
+
+@auth_bp.post("/passkeys/registration/options")
+@jwt_required()
+def passkey_registration_options():
+    user_id = UUID(get_jwt_identity())
+    user = db.session.get(User, user_id)
+
+    if user is None or not user.is_active:
+        return jsonify({"success": False, "message": "Account unavailable."}), 403
+
+    try:
+        existing = db.session.query(UserPasskey).filter_by(user_id=user.id).all()
+        options = generate_registration_options(
+            rp_id=current_app.config["WEBAUTHN_RP_ID"],
+            rp_name=current_app.config["WEBAUTHN_RP_NAME"],
+            user_id=str(user.id).encode("utf-8"),
+            user_name=user.email,
+            user_display_name=user.email,
+            timeout=current_app.config["WEBAUTHN_TIMEOUT"],
+            attestation=AttestationConveyancePreference.NONE,
+            authenticator_selection=AuthenticatorSelectionCriteria(
+                resident_key=ResidentKeyRequirement.PREFERRED,
+                user_verification=UserVerificationRequirement.REQUIRED,
+            ),
+            exclude_credentials=[
+                base64url_to_bytes(row.credential_id) for row in existing
+            ],
+        )
+
+        db.session.add(WebAuthnChallenge(
+            user_id=user.id,
+            challenge=bytes_to_base64url(options.challenge),
+            purpose="registration",
+            expires_at=datetime.now(timezone.utc) + timedelta(minutes=5),
+        ))
+        db.session.commit()
+
+        return jsonify({
+            "success": True,
+            "options": options_to_json(options),
+        }), 200
+
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Passkey registration options failed")
+        return jsonify({
+            "success": False,
+            "message": "Could not start passkey registration.",
+        }), 500
+
+
+
+@auth_bp.post("/passkeys/registration/verify")
+@jwt_required()
+def passkey_registration_verify():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"success": False, "message": "Invalid request."}), 400
+
+    credential = data.get("credential")
+    challenge_value = data.get("challenge")
+    name = data.get("name", "My passkey")
+
+    if not isinstance(credential, dict) or not isinstance(challenge_value, str):
+        return jsonify({"success": False, "message": "Invalid credential response."}), 400
+
+    if not isinstance(name, str):
+        name = "My passkey"
+    name = name.strip()[:100] or "My passkey"
+
+    try:
+        user_id = UUID(get_jwt_identity())
+        user = db.session.get(User, user_id)
+
+        if user is None or not user.is_active:
+            return jsonify({"success": False, "message": "Account unavailable."}), 403
+
+        now = datetime.now(timezone.utc)
+        challenge_row = (
+            db.session.query(WebAuthnChallenge)
+            .filter_by(
+                user_id=user.id,
+                challenge=challenge_value,
+                purpose="registration",
+                consumed_at=None,
+            )
+            .with_for_update()
+            .first()
+        )
+
+        if challenge_row is None or challenge_row.expires_at <= now:
+            return jsonify({"success": False, "message": "Registration challenge expired. Please try again."}), 400
+
+        # Consume before verification so failed attempts cannot reuse it.
+        challenge_row.consumed_at = now
+        db.session.commit()
+
+        verified = verify_registration_response(
+            credential=credential,
+            expected_challenge=base64url_to_bytes(challenge_value),
+            expected_rp_id=current_app.config["WEBAUTHN_RP_ID"],
+            expected_origin=current_app.config["WEBAUTHN_ORIGINS"],
+            require_user_verification=True,
+        )
+
+        credential_id = bytes_to_base64url(verified.credential_id)
+        existing = db.session.query(UserPasskey).filter_by(
+            credential_id=credential_id
+        ).first()
+
+        if existing:
+            return jsonify({"success": False, "message": "This passkey is already registered."}), 409
+
+        transports = credential.get("response", {}).get("transports", [])
+
+        passkey = UserPasskey(
+            user_id=user.id,
+            credential_id=credential_id,
+            public_key=verified.credential_public_key,
+            sign_count=verified.sign_count,
+            transports=transports if isinstance(transports, list) else [],
+            name=name,
+        )
+        db.session.add(passkey)
+        db.session.commit()
+
+        return jsonify({
+            "success": True,
+            "message": "Passkey registered successfully.",
+            "passkey": {
+                "id": str(passkey.id),
+                "name": passkey.name,
+                "created_at": passkey.created_at.isoformat(),
+            },
+        }), 201
+
+    except IntegrityError:
+        db.session.rollback()
+        current_app.logger.warning("Duplicate passkey credential registration attempted")
+        return jsonify({
+            "success": False,
+            "message": "This passkey is already registered.",
+        }), 409
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Passkey registration verification failed")
+        return jsonify({
+            "success": False,
+            "message": "Passkey registration could not be completed.",
+        }), 400
+
+
+
+@auth_bp.get("/passkeys")
+@jwt_required()
+def list_passkeys():
+    user_id = UUID(get_jwt_identity())
+    passkeys = (
+        db.session.query(UserPasskey)
+        .filter_by(user_id=user_id)
+        .order_by(UserPasskey.created_at.desc())
+        .all()
+    )
+
+    return jsonify({
+        "success": True,
+        "passkeys": [{
+            "id": str(item.id),
+            "name": item.name,
+            "created_at": item.created_at.isoformat(),
+            "last_used_at": (
+                item.last_used_at.isoformat()
+                if item.last_used_at else None
+            ),
+        } for item in passkeys],
+    }), 200
+
+
+@auth_bp.patch("/passkeys/<uuid:passkey_id>")
+@jwt_required()
+def rename_passkey(passkey_id):
+    data = request.get_json(silent=True)
+    name = data.get("name") if isinstance(data, dict) else None
+
+    if not isinstance(name, str) or not name.strip():
+        return jsonify({
+            "success": False,
+            "message": "A passkey name is required.",
+        }), 400
+
+    item = (
+        db.session.query(UserPasskey)
+        .filter_by(
+            id=passkey_id,
+            user_id=UUID(get_jwt_identity()),
+        )
+        .first()
+    )
+
+    if item is None:
+        return jsonify({
+            "success": False,
+            "message": "Passkey not found.",
+        }), 404
+
+    item.name = name.strip()[:100]
+    db.session.commit()
+
+    return jsonify({
+        "success": True,
+        "message": "Passkey renamed.",
+    }), 200
+
+
+@auth_bp.delete("/passkeys/<uuid:passkey_id>")
+@jwt_required()
+def delete_passkey(passkey_id):
+    item = (
+        db.session.query(UserPasskey)
+        .filter_by(
+            id=passkey_id,
+            user_id=UUID(get_jwt_identity()),
+        )
+        .first()
+    )
+
+    if item is None:
+        return jsonify({
+            "success": False,
+            "message": "Passkey not found.",
+        }), 404
+
+    db.session.delete(item)
+    db.session.commit()
+
+    return jsonify({
+        "success": True,
+        "message": "Passkey removed.",
+    }), 200
+
+
+@auth_bp.post("/passkeys/login/options")
+def passkey_login_options():
+    data = request.get_json(silent=True)
+    email = data.get("email") if isinstance(data, dict) else None
+
+    if not isinstance(email, str) or not email.strip():
+        return jsonify({
+            "success": False,
+            "message": "Passkey login is unavailable. Check your email or use your password.",
+        }), 401
+
+    try:
+        user = db.session.query(User).filter_by(
+            email=email.strip().lower()
+        ).first()
+
+        if user is None or not user.is_active:
+            return jsonify({
+                "success": False,
+                "message": "Passkey login is unavailable. Check your email or use your password.",
+            }), 401
+
+        admin = db.session.get(PlatformAdmin, user.id)
+        if admin is not None and admin.is_active:
+            return jsonify({
+                "success": False,
+                "message": "Use the separate Platform Owner login.",
+            }), 403
+
+        passkeys = db.session.query(UserPasskey).filter_by(
+            user_id=user.id
+        ).all()
+
+        if not passkeys:
+            return jsonify({
+                "success": False,
+                "message": "Passkey login is unavailable. Check your email or use your password.",
+            }), 401
+
+        options = generate_authentication_options(
+            rp_id=current_app.config["WEBAUTHN_RP_ID"],
+            timeout=current_app.config["WEBAUTHN_TIMEOUT"],
+            allow_credentials=[
+                PublicKeyCredentialDescriptor(
+                    id=base64url_to_bytes(item.credential_id)
+                )
+                for item in passkeys
+            ],
+            user_verification=UserVerificationRequirement.REQUIRED,
+        )
+
+        challenge_value = bytes_to_base64url(options.challenge)
+        db.session.add(WebAuthnChallenge(
+            user_id=user.id,
+            challenge=challenge_value,
+            purpose="authentication",
+            expires_at=datetime.now(timezone.utc) + timedelta(minutes=5),
+        ))
+        db.session.commit()
+
+        return jsonify({
+            "success": True,
+            "options": options_to_json(options),
+        }), 200
+
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Passkey login options failed")
+        return jsonify({
+            "success": False,
+            "message": "Could not start passkey login. Use your password instead.",
+        }), 500
+
+
+@auth_bp.post("/passkeys/login/verify")
+def passkey_login_verify():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({
+            "success": False,
+            "message": "Passkey login failed. Use your password instead.",
+        }), 401
+
+    email = data.get("email")
+    credential = data.get("credential")
+    challenge_value = data.get("challenge")
+
+    if (
+        not isinstance(email, str)
+        or not isinstance(credential, dict)
+        or not isinstance(challenge_value, str)
+    ):
+        return jsonify({
+            "success": False,
+            "message": "Passkey login failed. Use your password instead.",
+        }), 401
+
+    try:
+        user = db.session.query(User).filter_by(
+            email=email.strip().lower()
+        ).first()
+
+        if user is None or not user.is_active:
+            return jsonify({
+                "success": False,
+                "message": "Passkey login failed. Use your password instead.",
+            }), 401
+
+        admin = db.session.get(PlatformAdmin, user.id)
+        if admin is not None and admin.is_active:
+            return jsonify({
+                "success": False,
+                "message": "Use the separate Platform Owner login.",
+            }), 403
+
+        credential_id = credential.get("id")
+        if not isinstance(credential_id, str):
+            return jsonify({
+                "success": False,
+                "message": "Passkey login failed. Use your password instead.",
+            }), 401
+
+        passkey = db.session.query(UserPasskey).filter_by(
+            user_id=user.id,
+            credential_id=credential_id,
+        ).first()
+
+        if passkey is None:
+            return jsonify({
+                "success": False,
+                "message": "Passkey login failed. Use your password instead.",
+            }), 401
+
+        now = datetime.now(timezone.utc)
+        challenge_row = (
+            db.session.query(WebAuthnChallenge)
+            .filter_by(
+                user_id=user.id,
+                challenge=challenge_value,
+                purpose="authentication",
+                consumed_at=None,
+            )
+            .with_for_update()
+            .first()
+        )
+
+        if challenge_row is None or challenge_row.expires_at <= now:
+            return jsonify({
+                "success": False,
+                "message": "Passkey login expired. Please try again.",
+            }), 401
+
+        # Consume the one-time challenge before verifying the response.
+        challenge_row.consumed_at = now
+        db.session.commit()
+
+        verified = verify_authentication_response(
+            credential=credential,
+            expected_challenge=base64url_to_bytes(challenge_value),
+            expected_rp_id=current_app.config["WEBAUTHN_RP_ID"],
+            expected_origin=current_app.config["WEBAUTHN_ORIGINS"],
+            credential_public_key=passkey.public_key,
+            credential_current_sign_count=passkey.sign_count,
+            require_user_verification=True,
+        )
+
+        passkey.sign_count = verified.new_sign_count
+        passkey.last_used_at = datetime.now(timezone.utc)
+
+        session_id = uuid4()
+        claims = {"sid": str(session_id)}
+
+        access_token = create_access_token(
+            identity=str(user.id),
+            additional_claims=claims,
+        )
+        refresh_token = create_refresh_token(
+            identity=str(user.id),
+            additional_claims=claims,
+        )
+
+        db.session.add(RefreshToken(
+            user_id=user.id,
+            token_hash=hash_refresh_token(refresh_token),
+            session_id=session_id,
+            user_agent=request.headers.get("User-Agent", "")[:512] or None,
+            ip_address=request.remote_addr,
+            expires_at=(
+                datetime.now(timezone.utc)
+                + timedelta(
+                    seconds=current_app.config["JWT_REFRESH_TOKEN_EXPIRES"]
+                )
+            ),
+        ))
+        db.session.commit()
+
+        return jsonify({
+            "success": True,
+            "message": "Login successful.",
+            "access_token": access_token,
+            "refresh_token": refresh_token,
+            "user": {
+                "id": str(user.id),
+                "email": user.email,
+            },
+        }), 200
+
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Passkey login verification failed")
+        return jsonify({
+            "success": False,
+            "message": "Passkey login failed. Use your password instead.",
+        }), 401
+
 
 @auth_bp.post("/login")
 def login():

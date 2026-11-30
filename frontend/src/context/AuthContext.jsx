@@ -99,6 +99,17 @@ export function AuthProvider({ children }) {
     }
   }, [loadCurrentUser]);
 
+  const loginWithPasskey = useCallback(async (data) => {
+    saveTokens(data.access_token, data.refresh_token);
+
+    try {
+      await loadCurrentUser();
+    } catch (error) {
+      clearTokens();
+      throw error;
+    }
+  }, [loadCurrentUser]);
+
   const register = useCallback((details) => {
     return authApi.register(details);
   }, []);
@@ -145,6 +156,7 @@ export function AuthProvider({ children }) {
     loading,
     isAuthenticated: Boolean(user),
     login,
+    loginWithPasskey,
     register,
     logout,
     reloadUser: loadCurrentUser,

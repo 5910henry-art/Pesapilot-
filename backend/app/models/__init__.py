@@ -75,3 +75,5 @@ from .platform_lending_assessments import (
     PlatformLoanApplicationDetails,
     PlatformLoanAffordabilityAssessment,
 )
+
+from .passkeys import UserPasskey, WebAuthnChallenge

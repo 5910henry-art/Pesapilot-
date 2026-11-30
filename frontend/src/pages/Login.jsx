@@ -2,14 +2,50 @@ import { useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Wallet, Eye, EyeOff, ArrowRight } from "lucide-react";
 import { useAuth } from "../context/useAuth";
-import { apiRequest } from "../api/client";
+import { apiRequest, authApi } from "../api/client";
 import "./AuthPages.css";
+
+
+function bufferToBase64url(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  bytes.forEach((byte) => { binary += String.fromCharCode(byte); });
+  return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+}
+
+function base64urlToBuffer(value) {
+  const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes.buffer;
+}
+
+function serializePasskeyCredential(credential) {
+  return {
+    id: credential.id,
+    rawId: bufferToBase64url(credential.rawId),
+    type: credential.type,
+    response: {
+      clientDataJSON: bufferToBase64url(credential.response.clientDataJSON),
+      authenticatorData: bufferToBase64url(credential.response.authenticatorData),
+      signature: bufferToBase64url(credential.response.signature),
+      userHandle: credential.response.userHandle
+        ? bufferToBase64url(credential.response.userHandle)
+        : null,
+    },
+    clientExtensionResults: credential.getClientExtensionResults(),
+  };
+}
 
 export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const { login, logout } = useAuth();
+  const { login, loginWithPasskey, logout } = useAuth();
 
   const [ownerMode, setOwnerMode] = useState(false);
   const lastLogoTap = useRef(0);
@@ -18,6 +54,7 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [passkeySubmitting, setPasskeySubmitting] = useState(false);
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -74,6 +111,69 @@ export default function Login() {
       setError(err.message || "Unable to sign in. Please try again.");
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handlePasskeyLogin() {
+    setError("");
+
+    if (!email.trim()) {
+      setError("Enter your email address first.");
+      return;
+    }
+
+    if (!window.PublicKeyCredential || !navigator.credentials) {
+      setError("Passkeys are not supported by this browser. Use your password instead.");
+      return;
+    }
+
+    setPasskeySubmitting(true);
+    try {
+      const result = await authApi.passkeyLoginOptions({
+        email: email.trim(),
+      });
+      const publicKey = JSON.parse(result.options);
+
+      publicKey.challenge = base64urlToBuffer(publicKey.challenge);
+      if (publicKey.allowCredentials) {
+        publicKey.allowCredentials = publicKey.allowCredentials.map((item) => ({
+          ...item,
+          id: base64urlToBuffer(item.id),
+        }));
+      }
+
+      const credential = await navigator.credentials.get({ publicKey });
+      if (!credential) {
+        throw new Error("Passkey authentication was cancelled.");
+      }
+
+      const verified = await authApi.verifyPasskeyLogin({
+        email: email.trim(),
+        challenge: result.options && JSON.parse(result.options).challenge,
+        credential: serializePasskeyCredential(credential),
+      });
+
+      await loginWithPasskey(verified);
+
+      const destination = location.state?.from;
+      const destinationPath = destination?.pathname || "";
+      const isOwnerDestination =
+        destinationPath === "/platform-owner" ||
+        destinationPath.startsWith("/platform-owner/");
+      const returnTo =
+        !isOwnerDestination &&
+        destinationPath.startsWith("/") &&
+        !destinationPath.startsWith("//")
+          ? `${destinationPath}${destination.search || ""}${destination.hash || ""}`
+          : "/";
+
+      navigate(returnTo, { replace: true });
+    } catch (err) {
+      setError(err.name === "NotAllowedError"
+        ? "Passkey sign-in was cancelled or timed out. You can use your password instead."
+        : err.message || "Passkey sign-in failed. Use your password instead.");
+    } finally {
+      setPasskeySubmitting(false);
     }
   }
 
@@ -161,6 +261,18 @@ export default function Login() {
             {!submitting && <ArrowRight size={18} />}
           </button>
         </form>
+
+        {!ownerMode && (
+          <button
+            className="auth-submit"
+            type="button"
+            onClick={handlePasskeyLogin}
+            disabled={submitting || passkeySubmitting}
+            style={{ marginTop: "12px" }}
+          >
+            {passkeySubmitting ? "Checking passkey..." : "Sign in with passkey"}
+          </button>
+        )}
 
         {ownerMode ? (
           <p className="auth-switch">

@@ -473,6 +473,35 @@
   border-top: 0;
 }
 
+.settings-passkeys-panel {
+  margin-bottom: 17px;
+}
+
+.settings-passkeys-note {
+  margin: 13px 0 0;
+  color: var(--text-muted, #778197);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.settings-passkey-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+@media (max-width: 650px) {
+  .settings-passkeys-panel .settings-sessions-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .settings-passkey-actions {
+    width: 100%;
+    margin-left: 53px;
+  }
+}
+
 .settings-sessions-panel {
   margin-bottom: 17px;
 }

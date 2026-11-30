@@ -11,3 +11,5 @@ tzdata>=2025.2
 
 cryptography>=45.0.7
 pywebpush>=2.0.3,<3.0
+
+webauthn==3.0.1

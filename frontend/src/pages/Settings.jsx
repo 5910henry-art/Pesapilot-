@@ -11,6 +11,40 @@ import { useAccounts } from "../context/AccountsContext";
 import { authApi } from "../api/client";
 import "./Settings.css";
 
+function passkeyBase64urlToBuffer(value) {
+  const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes.buffer;
+}
+
+function passkeyBufferToBase64url(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  bytes.forEach((byte) => { binary += String.fromCharCode(byte); });
+  return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+}
+
+function serializePasskeyRegistration(credential) {
+  return {
+    id: credential.id,
+    rawId: passkeyBufferToBase64url(credential.rawId),
+    type: credential.type,
+    response: {
+      clientDataJSON: passkeyBufferToBase64url(credential.response.clientDataJSON),
+      attestationObject: passkeyBufferToBase64url(credential.response.attestationObject),
+      transports: credential.response.getTransports
+        ? credential.response.getTransports()
+        : [],
+    },
+    clientExtensionResults: credential.getClientExtensionResults(),
+  };
+}
+
 function formatDate(value) {
   if (!value) return "Not available";
 
@@ -159,6 +193,11 @@ export default function Settings() {
   const [sessionsLoading, setSessionsLoading] = useState(true);
   const [revokingSessionId, setRevokingSessionId] = useState("");
   const [revokingOthers, setRevokingOthers] = useState(false);
+  const [passkeys, setPasskeys] = useState([]);
+  const [passkeysLoading, setPasskeysLoading] = useState(true);
+  const [passkeyMessage, setPasskeyMessage] = useState(null);
+  const [passkeyBusy, setPasskeyBusy] = useState("");
+
 
   const [workspaceMembers, setWorkspaceMembers] = useState([]);
   const [workspaceInvitations, setWorkspaceInvitations] = useState([]);
@@ -492,6 +531,137 @@ export default function Settings() {
   useEffect(() => {
     loadSessions();
   }, [loadSessions]);
+
+  const loadPasskeys = useCallback(async () => {
+    setPasskeysLoading(true);
+    try {
+      const result = await authApi.listPasskeys();
+      setPasskeys(result.passkeys || []);
+    } catch (error) {
+      setPasskeyMessage({
+        text: error.message || "Registered passkeys could not be loaded.",
+        type: "error",
+      });
+    } finally {
+      setPasskeysLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadPasskeys();
+  }, [loadPasskeys]);
+
+  async function handleRegisterPasskey() {
+    if (passkeyBusy) return;
+
+    if (!window.PublicKeyCredential || !navigator.credentials?.create) {
+      setPasskeyMessage({
+        text: "This browser or device does not support passkey registration.",
+        type: "error",
+      });
+      return;
+    }
+
+    setPasskeyBusy("register");
+    setPasskeyMessage(null);
+
+    try {
+      const result = await authApi.passkeyRegistrationOptions();
+      const publicKey = JSON.parse(result.options);
+      const challenge = publicKey.challenge;
+
+      publicKey.challenge = passkeyBase64urlToBuffer(publicKey.challenge);
+      if (publicKey.user?.id) {
+        publicKey.user.id = passkeyBase64urlToBuffer(publicKey.user.id);
+      }
+      if (publicKey.excludeCredentials) {
+        publicKey.excludeCredentials = publicKey.excludeCredentials.map((item) => ({
+          ...item,
+          id: passkeyBase64urlToBuffer(item.id),
+        }));
+      }
+
+      const credential = await navigator.credentials.create({ publicKey });
+      if (!credential) {
+        throw new Error("Passkey registration was cancelled.");
+      }
+
+      const name = window.prompt(
+        "Give this passkey a name (for example, My Android phone):",
+        "My device"
+      );
+      if (name === null) {
+        throw new Error("Passkey was created on your device but was not saved to PesaPilot. Please register again.");
+      }
+
+      await authApi.verifyPasskeyRegistration({
+        challenge,
+        credential: serializePasskeyRegistration(credential),
+        name: name.trim() || "My device",
+      });
+
+      setPasskeyMessage({
+        text: "Passkey registered successfully.",
+        type: "success",
+      });
+      await loadPasskeys();
+    } catch (error) {
+      setPasskeyMessage({
+        text: error.message || "Passkey registration failed.",
+        type: "error",
+      });
+    } finally {
+      setPasskeyBusy("");
+    }
+  }
+
+  async function handleRenamePasskey(passkey) {
+    if (passkeyBusy) return;
+    const name = window.prompt("Enter a new name for this passkey:", passkey.name || "My device");
+    if (name === null) return;
+    if (!name.trim()) {
+      setPasskeyMessage({ text: "Passkey name cannot be empty.", type: "error" });
+      return;
+    }
+
+    setPasskeyBusy(passkey.id);
+    setPasskeyMessage(null);
+    try {
+      await authApi.renamePasskey(passkey.id, name.trim());
+      setPasskeyMessage({ text: "Passkey renamed.", type: "success" });
+      await loadPasskeys();
+    } catch (error) {
+      setPasskeyMessage({
+        text: error.message || "Passkey could not be renamed.",
+        type: "error",
+      });
+    } finally {
+      setPasskeyBusy("");
+    }
+  }
+
+  async function handleDeletePasskey(passkey) {
+    if (passkeyBusy) return;
+    if (!window.confirm(
+      `Remove "${passkey.name || "this passkey"}" from your PesaPilot account? You can no longer use it to sign in.`
+    )) return;
+
+    setPasskeyBusy(passkey.id);
+    setPasskeyMessage(null);
+    try {
+      await authApi.deletePasskey(passkey.id);
+      setPasskeyMessage({ text: "Passkey removed.", type: "success" });
+      await loadPasskeys();
+    } catch (error) {
+      setPasskeyMessage({
+        text: error.message || "Passkey could not be removed.",
+        type: "error",
+      });
+    } finally {
+      setPasskeyBusy("");
+    }
+  }
+
 
   function updatePasswordField(event) {
     const { name, value } = event.target;
@@ -1307,6 +1477,75 @@ export default function Settings() {
             <h2>Security and sessions</h2>
             <p>Control access to your current PesaPilot session.</p>
           </div>
+        </div>
+
+        <div className="settings-panel settings-passkeys-panel">
+          <div className="settings-sessions-heading">
+            <div>
+              <h3>Passkeys</h3>
+              <p>Use your device's screen lock or biometric verification to sign in without typing your password.</p>
+            </div>
+            <button
+              type="button"
+              className="settings-button primary"
+              onClick={handleRegisterPasskey}
+              disabled={Boolean(passkeyBusy)}
+            >
+              <KeyRound size={15} />
+              {passkeyBusy === "register" ? "Registering..." : "Add passkey"}
+            </button>
+          </div>
+
+          <SettingsNotice
+            message={passkeyMessage}
+            onDismiss={() => setPasskeyMessage(null)}
+          />
+
+          {passkeysLoading ? (
+            <div className="settings-empty">Loading passkeys...</div>
+          ) : passkeys.length === 0 ? (
+            <div className="settings-empty">
+              No passkeys registered yet. Add one to enable passkey sign-in.
+            </div>
+          ) : (
+            <div className="settings-session-list">
+              {passkeys.map((passkey) => (
+                <article className="settings-session" key={passkey.id}>
+                  <div className="settings-session-icon">
+                    <KeyRound size={20} />
+                  </div>
+                  <div className="settings-session-info">
+                    <div className="settings-session-title">
+                      <h3>{passkey.name || "My passkey"}</h3>
+                    </div>
+                    <p>Added: {formatDateTime(passkey.created_at)}</p>
+                    <small>Last used: {formatDateTime(passkey.last_used_at)}</small>
+                  </div>
+                  <div className="settings-passkey-actions">
+                    <button
+                      type="button"
+                      className="settings-button secondary"
+                      onClick={() => handleRenamePasskey(passkey)}
+                      disabled={Boolean(passkeyBusy)}
+                    >
+                      Rename
+                    </button>
+                    <button
+                      type="button"
+                      className="settings-button danger"
+                      onClick={() => handleDeletePasskey(passkey)}
+                      disabled={Boolean(passkeyBusy)}
+                    >
+                      {passkeyBusy === passkey.id ? "Working..." : "Remove"}
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+          <p className="settings-passkeys-note">
+            Keep your password available as a fallback. Removing a passkey disables sign-in with that credential.
+          </p>
         </div>
 
         <div className="settings-panel settings-sessions-panel">

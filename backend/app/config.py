@@ -45,6 +45,25 @@ class Config:
         "CORS_ORIGINS", "http://localhost:5173"
     ).split(",")
 
+    # WebAuthn passkeys
+    WEBAUTHN_RP_ID = os.getenv(
+        "WEBAUTHN_RP_ID", "localhost"
+    ).strip()
+    WEBAUTHN_RP_NAME = os.getenv(
+        "WEBAUTHN_RP_NAME", "PesaPilot"
+    ).strip()
+    WEBAUTHN_ORIGINS = [
+        origin.strip().rstrip("/")
+        for origin in os.getenv(
+            "WEBAUTHN_ORIGINS",
+            "http://localhost:5173"
+        ).split(",")
+        if origin.strip()
+    ]
+    WEBAUTHN_TIMEOUT = int(
+        os.getenv("WEBAUTHN_TIMEOUT", "300000")
+    )
+
     # External AI is opt-in and disabled by default.
     AI_EXTERNAL_ENABLED = (
         os.getenv("AI_EXTERNAL_ENABLED", "false").lower() == "true"
