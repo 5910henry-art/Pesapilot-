@@ -24693,3 +24693,704 @@ button { font: inherit; cursor: pointer; }
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
 }
 
+
+/* =========================================================
+   FUNDING PAGE — FUND ACCOUNT BUTTON AND MODAL FIX
+   ========================================================= */
+
+/* Fund Account action on each account card */
+.platform-owner-shell .funding-page .funding-account-card > .button.button-primary {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 42px;
+  margin-top: 16px;
+  padding: 10px 16px;
+  border: 1px solid #1599b8 !important;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #087eaa, #1764bd) !important;
+  color: #ffffff !important;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 5px 15px rgb(8 126 170 / 22%);
+  transition: transform .18s ease, filter .18s ease, box-shadow .18s ease;
+}
+
+.platform-owner-shell .funding-page .funding-account-card > .button.button-primary:hover {
+  filter: brightness(1.15);
+  transform: translateY(-1px);
+  box-shadow: 0 7px 19px rgb(8 126 170 / 30%);
+}
+
+/* Modal backdrop and panel */
+.platform-owner-shell .funding-page .platform-owner-modal-backdrop {
+  background: rgb(2 8 18 / 78%) !important;
+  backdrop-filter: blur(5px);
+}
+
+.platform-owner-shell .funding-page .platform-owner-modal {
+  background: linear-gradient(145deg, #14243a, #0b1729) !important;
+  color: #e5edf8 !important;
+  border: 1px solid #304762 !important;
+  border-radius: 16px;
+  box-shadow: 0 24px 70px rgb(0 0 0 / 48%);
+}
+
+.platform-owner-shell .funding-page .platform-owner-modal-header {
+  border-bottom: 1px solid #293e58 !important;
+}
+
+.platform-owner-shell .funding-page .platform-owner-modal-header h2 {
+  color: #f0f6ff !important;
+}
+
+.platform-owner-shell .funding-page .platform-owner-modal-header p {
+  color: #9aadc5 !important;
+}
+
+/* Modal form labels and fields */
+.platform-owner-shell .funding-page .platform-owner-form {
+  color: #c6d5e7 !important;
+}
+
+.platform-owner-shell .funding-page .platform-owner-form label {
+  color: #c6d5e7 !important;
+}
+
+.platform-owner-shell .funding-page .platform-owner-form input,
+.platform-owner-shell .funding-page .platform-owner-form select,
+.platform-owner-shell .funding-page .platform-owner-form textarea {
+  width: 100%;
+  min-width: 0;
+  background: #091629 !important;
+  color: #f0f6ff !important;
+  border: 1px solid #344b68 !important;
+  border-radius: 9px;
+  color-scheme: dark;
+  caret-color: #55d9f2;
+}
+
+.platform-owner-shell .funding-page .platform-owner-form input::placeholder,
+.platform-owner-shell .funding-page .platform-owner-form textarea::placeholder {
+  color: #8195ae !important;
+  opacity: 1;
+}
+
+.platform-owner-shell .funding-page .platform-owner-form select option {
+  background: #101d30 !important;
+  color: #f0f6ff !important;
+}
+
+.platform-owner-shell .funding-page .platform-owner-form input:focus,
+.platform-owner-shell .funding-page .platform-owner-form select:focus,
+.platform-owner-shell .funding-page .platform-owner-form textarea:focus {
+  border-color: #28c6e5 !important;
+  box-shadow: 0 0 0 3px rgb(40 198 229 / 14%) !important;
+  outline: none;
+}
+
+.platform-owner-shell .funding-page .platform-owner-form small {
+  color: #91a5bf !important;
+}
+
+/* Modal action buttons */
+.platform-owner-shell .funding-page .platform-owner-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.platform-owner-shell .funding-page .platform-owner-modal-actions .platform-owner-button {
+  min-height: 42px;
+  padding: 10px 18px;
+  border-radius: 9px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: filter .18s ease, transform .18s ease;
+}
+
+.platform-owner-shell .funding-page .platform-owner-modal-actions .platform-owner-button.secondary {
+  background: #1b2d43 !important;
+  color: #d2deed !important;
+  border: 1px solid #405773 !important;
+}
+
+.platform-owner-shell .funding-page .platform-owner-modal-actions .platform-owner-button.primary {
+  background: linear-gradient(135deg, #087eaa, #1764bd) !important;
+  color: #ffffff !important;
+  border: 1px solid #2499ce !important;
+  box-shadow: 0 5px 15px rgb(8 126 170 / 22%);
+}
+
+.platform-owner-shell .funding-page .platform-owner-modal-actions .platform-owner-button:hover:not(:disabled) {
+  filter: brightness(1.13);
+  transform: translateY(-1px);
+}
+
+.platform-owner-shell .funding-page .platform-owner-modal-actions .platform-owner-button:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.platform-owner-shell .funding-page .platform-owner-icon-button {
+  background: #1b2d43 !important;
+  color: #dce8f7 !important;
+  border: 1px solid #405773 !important;
+}
+
+@media (max-width: 600px) {
+  .platform-owner-shell .funding-page .platform-owner-modal {
+    width: calc(100% - 24px);
+    max-height: calc(100vh - 24px);
+    overflow-y: auto;
+  }
+
+  .platform-owner-shell .funding-page .platform-owner-modal-actions {
+    flex-direction: column-reverse;
+  }
+
+  .platform-owner-shell .funding-page .platform-owner-modal-actions .platform-owner-button {
+    width: 100%;
+  }
+}
+
+/* =========================================================
+   USER VERIFICATION — SECURITY COMMAND CENTRE
+   ========================================================= */
+
+.platform-owner-shell .platform-owner-user-verification-page {
+  color: #e5edf8 !important;
+}
+
+/* Header */
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 24px;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-page-header h1 {
+  color: #f1f6ff !important;
+  font-size: clamp(25px, 3vw, 32px);
+  font-weight: 800;
+  letter-spacing: -0.8px;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-page-header p {
+  color: #91a5bd !important;
+  max-width: 680px;
+  line-height: 1.7;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-eyebrow {
+  display: inline-block;
+  color: #55c9e8 !important;
+  letter-spacing: 1.8px;
+  font-size: 10px;
+  font-weight: 800;
+  margin-bottom: 8px;
+}
+
+/* Header refresh button */
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-page-header button {
+  min-height: 42px;
+  padding: 10px 17px;
+  border-radius: 10px !important;
+  background: #14283e !important;
+  color: #80d9f1 !important;
+  border: 1px solid rgba(85, 201, 232, .35) !important;
+  font-weight: 700;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-page-header button:hover:not(:disabled) {
+  background: #1b3851 !important;
+  color: #c2f2ff !important;
+  border-color: #55c9e8 !important;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+button:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+/* Security notice */
+.platform-owner-shell .platform-owner-user-verification-page
+> .platform-owner-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 15px 17px;
+  margin: 0 0 20px;
+  border-radius: 12px;
+  background: linear-gradient(110deg, #142d43, #142238) !important;
+  border: 1px solid rgba(56, 189, 220, .25) !important;
+  color: #c7dced !important;
+  line-height: 1.6;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+> .platform-owner-notice svg {
+  flex-shrink: 0;
+  color: #55c9e8 !important;
+}
+
+/* Search toolbar */
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+form.platform-owner-toolbar {
+  padding: 16px;
+  margin-bottom: 16px;
+  border-radius: 15px;
+  background: linear-gradient(145deg, #142238, #101b2d) !important;
+  border: 1px solid rgba(108, 145, 185, .2) !important;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-toolbar input {
+  flex: 1;
+  min-width: 220px;
+  min-height: 44px;
+  padding: 11px 14px;
+  background: #091629 !important;
+  color: #edf4ff !important;
+  border: 1px solid #344b68 !important;
+  border-radius: 10px;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-toolbar input::placeholder {
+  color: #8195ae !important;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-toolbar input:focus {
+  outline: none;
+  border-color: #36b9df !important;
+  box-shadow: 0 0 0 3px rgba(54, 185, 223, .13);
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-toolbar button.primary {
+  min-height: 44px;
+  padding: 10px 19px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 10px !important;
+  background: linear-gradient(135deg, #087eaa, #1764bd) !important;
+  color: #fff !important;
+  border: 1px solid #2499ce !important;
+  font-weight: 750;
+}
+
+/* Registered user count */
+.platform-owner-shell .platform-owner-user-verification-page
+> .platform-owner-finance-muted {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 13px;
+  margin: 0 0 13px;
+  border-radius: 9px;
+  background: #14263c !important;
+  border: 1px solid rgba(108, 145, 185, .2);
+  color: #9eb5cf !important;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* Table container */
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-table-wrap {
+  overflow-x: auto;
+  border: 1px solid rgba(108, 145, 185, .22) !important;
+  border-radius: 16px !important;
+  background: #111e31 !important;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .2);
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: separate;
+  border-spacing: 0;
+  color: #cbd8e8 !important;
+  background: transparent !important;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-table thead th {
+  padding: 16px;
+  background: #192b42 !important;
+  color: #91a9c4 !important;
+  border-bottom: 1px solid rgba(108, 145, 185, .2) !important;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-table tbody td {
+  padding: 17px 16px;
+  color: #c5d3e4 !important;
+  background: transparent !important;
+  border-bottom: 1px solid rgba(108, 145, 185, .12) !important;
+  font-size: 13px;
+  vertical-align: middle;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-table tbody tr:last-child td {
+  border-bottom: 0 !important;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-table tbody tr:hover td {
+  background: rgba(47, 105, 153, .12) !important;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-table td strong {
+  display: inline-block;
+  color: #edf5ff !important;
+  font-weight: 750;
+  margin-bottom: 5px;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-table td .platform-owner-finance-muted {
+  color: #8298b2 !important;
+  font-size: 12px;
+}
+
+/* Verification and account status badges */
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 11px;
+  border-radius: 30px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .35px;
+  background: #26364b !important;
+  color: #cbd8e8 !important;
+  border: 1px solid rgba(148, 163, 184, .2);
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-status-active {
+  color: #6ee7b7 !important;
+  background: rgba(16, 185, 129, .12) !important;
+  border-color: rgba(16, 185, 129, .3) !important;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-status-pending {
+  color: #fbbf74 !important;
+  background: rgba(245, 158, 11, .12) !important;
+  border-color: rgba(245, 158, 11, .28) !important;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-status-inactive {
+  color: #fca5a5 !important;
+  background: rgba(239, 68, 68, .12) !important;
+  border-color: rgba(239, 68, 68, .28) !important;
+}
+
+/* Individual verification buttons */
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-table .platform-owner-button.small {
+  min-height: 32px;
+  padding: 6px 11px;
+  margin-top: 2px;
+  border-radius: 8px !important;
+  background: rgba(36, 117, 159, .16) !important;
+  color: #75d9f3 !important;
+  border: 1px solid rgba(85, 201, 232, .35) !important;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-table .platform-owner-button.small:hover {
+  background: #1b3851 !important;
+  color: #c2f2ff !important;
+  border-color: #55c9e8 !important;
+}
+
+/* Pagination */
+.platform-owner-shell .platform-owner-user-verification-page
+> .platform-owner-toolbar:last-of-type {
+  padding: 15px 17px;
+  margin-top: 16px;
+  border-radius: 13px;
+  background: #142238 !important;
+  border: 1px solid rgba(108, 145, 185, .18);
+  color: #a9bdd4 !important;
+  font-size: 12px;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-toolbar button.secondary {
+  min-height: 37px;
+  padding: 8px 15px;
+  border-radius: 9px !important;
+  background: #1b2d43 !important;
+  color: #d2deed !important;
+  border: 1px solid #405773 !important;
+  font-weight: 700;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-toolbar button.secondary:hover:not(:disabled) {
+  background: #25415e !important;
+  border-color: #55c9e8 !important;
+}
+
+/* Verification modal */
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-modal-backdrop {
+  background: rgba(2, 8, 18, .82) !important;
+  backdrop-filter: blur(5px);
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-modal {
+  background: linear-gradient(145deg, #14243a, #0b1729) !important;
+  color: #e5edf8 !important;
+  border: 1px solid #304762 !important;
+  border-radius: 16px;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .48);
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-modal-header {
+  border-bottom: 1px solid #293e58 !important;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-modal-header h2 {
+  color: #f0f6ff !important;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-modal-header p {
+  color: #55c9e8 !important;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-form {
+  color: #c6d5e7 !important;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-form label {
+  color: #c6d5e7 !important;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-form textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 12px 14px;
+  background: #091629 !important;
+  color: #f0f6ff !important;
+  border: 1px solid #344b68 !important;
+  border-radius: 10px;
+  color-scheme: dark;
+  caret-color: #55d9f2;
+  resize: vertical;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-form textarea::placeholder {
+  color: #8195ae !important;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-form textarea:focus {
+  outline: none;
+  border-color: #28c6e5 !important;
+  box-shadow: 0 0 0 3px rgba(40, 198, 229, .14) !important;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-form small {
+  color: #91a5bf !important;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-form .platform-owner-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 13px;
+  border-radius: 10px;
+  background: #172b42 !important;
+  color: #c8d8eb !important;
+  border: 1px solid rgba(85, 181, 220, .2) !important;
+  line-height: 1.5;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-form .platform-owner-notice svg {
+  flex-shrink: 0;
+  color: #55c9e8 !important;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-modal-actions .platform-owner-button {
+  min-height: 42px;
+  padding: 10px 17px;
+  border-radius: 9px !important;
+  font-weight: 750;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-modal-actions .platform-owner-button.secondary {
+  background: #1b2d43 !important;
+  color: #d2deed !important;
+  border: 1px solid #405773 !important;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-modal-actions .platform-owner-button.primary {
+  background: linear-gradient(135deg, #087eaa, #1764bd) !important;
+  color: #fff !important;
+  border: 1px solid #2499ce !important;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-modal-actions button:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+/* Mobile layout */
+@media (max-width: 700px) {
+  .platform-owner-shell .platform-owner-user-verification-page
+  .platform-owner-page-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .platform-owner-shell .platform-owner-user-verification-page
+  .platform-owner-page-header > button {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .platform-owner-shell .platform-owner-user-verification-page
+  form.platform-owner-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .platform-owner-shell .platform-owner-user-verification-page
+  .platform-owner-toolbar input {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .platform-owner-shell .platform-owner-user-verification-page
+  .platform-owner-toolbar button {
+    width: 100%;
+  }
+
+  .platform-owner-shell .platform-owner-user-verification-page
+  > .platform-owner-toolbar:last-of-type {
+    align-items: stretch !important;
+    flex-direction: column;
+  }
+
+  .platform-owner-shell .platform-owner-user-verification-page
+  > .platform-owner-toolbar:last-of-type > div {
+    width: 100%;
+  }
+
+  .platform-owner-shell .platform-owner-user-verification-page
+  > .platform-owner-toolbar:last-of-type button {
+    flex: 1;
+  }
+
+  .platform-owner-shell .platform-owner-user-verification-page
+  .platform-owner-modal {
+    width: calc(100% - 24px);
+    max-height: calc(100vh - 24px);
+    overflow-y: auto;
+  }
+
+  .platform-owner-shell .platform-owner-user-verification-page
+  .platform-owner-modal-actions {
+    flex-direction: column-reverse;
+  }
+
+  .platform-owner-shell .platform-owner-user-verification-page
+  .platform-owner-modal-actions button {
+    width: 100%;
+  }
+}
+
+/* USER VERIFICATION — PREVENT WHITE ROW HOVER */
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-table tbody tr:hover,
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-table tbody tr:hover td,
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-table tbody tr:hover th {
+  background: #192d45 !important;
+  background-color: #192d45 !important;
+  background-image: none !important;
+  color: #e5edf8 !important;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-table tbody td:hover {
+  background: #203b58 !important;
+  background-color: #203b58 !important;
+  color: #f1f6ff !important;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-table tbody tr:hover td strong {
+  color: #ffffff !important;
+}
+
+.platform-owner-shell .platform-owner-user-verification-page
+.platform-owner-table tbody tr:hover td .platform-owner-finance-muted {
+  color: #a9bfd8 !important;
+}
