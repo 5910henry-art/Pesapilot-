@@ -4752,6 +4752,16 @@ class PesaPilotTestCase(unittest.TestCase):
         self.assertEqual(settings.functional_currency_code, "KES")
         self.assertEqual(settings.updated_by, self.user.id)
 
+        settings_audit = AuditLog.query.filter_by(
+            action="platform_accounting_settings_updated",
+            resource_type="platform_accounting_settings",
+            resource_id="1",
+            user_id=self.user.id,
+        ).one()
+        self.assertEqual(
+            settings_audit.details["functional_currency_code"], "KES"
+        )
+
         after = self.client.get(
             "/api/v1/platform/owner/accounting-settings",
             headers=self.headers,
@@ -4964,6 +4974,16 @@ class PesaPilotTestCase(unittest.TestCase):
         self.assertTrue(response.json["success"])
 
         account_data = response.json["account"]
+
+        account_audit = AuditLog.query.filter_by(
+            action="platform_financial_account_created",
+            resource_type="platform_financial_account",
+            resource_id=account_data["id"],
+            user_id=self.user.id,
+        ).one()
+        self.assertEqual(account_audit.details["currency_code"], "USD")
+        self.assertEqual(account_audit.details["account_type"], "bank")
+
         account = db.session.get(
             PlatformFinancialAccount,
             UUID(account_data["id"]),
@@ -5306,6 +5326,14 @@ class PesaPilotTestCase(unittest.TestCase):
         self.assertEqual(product["code"], "STARTER-BIZ")
         self.assertTrue(product["is_active"])
 
+        created_audit = AuditLog.query.filter_by(
+            action="platform_loan_product_created",
+            resource_type="platform_loan_product",
+            resource_id=product_id,
+            user_id=self.user.id,
+        ).one()
+        self.assertEqual(created_audit.details["code"], "STARTER-BIZ")
+
         listing = self.client.get(
             "/api/v1/platform/owner/products",
             headers=self.headers,
@@ -5335,6 +5363,14 @@ class PesaPilotTestCase(unittest.TestCase):
             "9.250000",
         )
         self.assertFalse(updated.json["product"]["is_active"])
+
+        updated_audit = AuditLog.query.filter_by(
+            action="platform_loan_product_updated",
+            resource_type="platform_loan_product",
+            resource_id=product_id,
+            user_id=self.user.id,
+        ).one()
+        self.assertFalse(updated_audit.details["is_active"])
 
         inactive = self.client.get(
             "/api/v1/platform/owner/products?is_active=false",

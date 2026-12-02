@@ -4337,6 +4337,13 @@ def update_owner_accounting_settings():
             settings.functional_currency_code = currency_code
             settings.updated_by = owner_id
 
+        db.session.add(AuditLog(
+            user_id=owner_id,
+            action="platform_accounting_settings_updated",
+            resource_type="platform_accounting_settings",
+            resource_id="1",
+            details={"functional_currency_code": currency_code},
+        ))
         db.session.commit()
 
         return jsonify({
@@ -4500,6 +4507,16 @@ def create_owner_platform_financial_account():
                 "but is incorrectly configured."
             )
 
+        db.session.add(AuditLog(
+            user_id=owner_id,
+            action="platform_financial_account_created",
+            resource_type="platform_financial_account",
+            resource_id=str(account.id),
+            details={
+                "currency_code": currency_code,
+                "account_type": account_type,
+            },
+        ))
         db.session.commit()
 
         return jsonify({
@@ -4840,6 +4857,14 @@ def create_owner_platform_loan_product():
             updated_by=owner_id,
         )
         db.session.add(product)
+        db.session.flush()
+        db.session.add(AuditLog(
+            user_id=owner_id,
+            action="platform_loan_product_created",
+            resource_type="platform_loan_product",
+            resource_id=str(product.id),
+            details={"code": product.code},
+        ))
         db.session.commit()
         return jsonify({
             "success": True,
@@ -4907,6 +4932,16 @@ def update_owner_platform_loan_product(product_id):
         for field, value in values.items():
             setattr(product, field, value)
         product.updated_by = owner_id
+        db.session.add(AuditLog(
+            user_id=owner_id,
+            action="platform_loan_product_updated",
+            resource_type="platform_loan_product",
+            resource_id=str(product.id),
+            details={
+                "code": product.code,
+                "is_active": product.is_active,
+            },
+        ))
         db.session.commit()
 
         return jsonify({
