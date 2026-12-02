@@ -13,6 +13,7 @@ import {
   ArrowDownToLine,
   ArrowUpFromLine,
   CircleDollarSign,
+  X,
 } from "lucide-react";
 import { platformOwnerApi } from "../api/client";
 import { useToast } from "../context/ToastContext";
