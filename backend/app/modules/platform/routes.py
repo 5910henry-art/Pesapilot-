@@ -1570,6 +1570,19 @@ def decide_platform_application(application_id):
                 "message": "Application not found.",
             }), 404
 
+        db.session.add(AuditLog(
+            workspace_id=application.workspace_id,
+            user_id=reviewer_id,
+            action=f"platform_loan_application_{decision}",
+            resource_type="platform_loan_application",
+            resource_id=str(application.id),
+            details={
+                "status": application.status,
+                "approved_principal_minor": application.approved_principal_minor,
+                "affordability_override": affordability_override,
+            },
+        ))
+
         if application.customer_id is not None:
             approved = decision == "approved"
             create_notification(
@@ -1648,6 +1661,19 @@ def create_owner_platform_loan(application_id):
                 "message": "Application not found.",
             }), 404
 
+        db.session.flush()
+        db.session.add(AuditLog(
+            user_id=_customer_id(),
+            action="platform_loan_created",
+            resource_type="platform_loan",
+            resource_id=str(loan.id),
+            details={
+                "application_id": str(loan.application_id),
+                "currency_code": loan.currency_code,
+                "approved_principal_minor": loan.approved_principal_minor,
+                "status": loan.status,
+            },
+        ))
         db.session.commit()
 
         return jsonify({
@@ -2893,6 +2919,20 @@ def disburse_owner_platform_loan(loan_id):
                 "message": "Platform loan not found.",
             }), 404
 
+        db.session.flush()
+        db.session.add(AuditLog(
+            user_id=owner_id,
+            workspace_id=disbursement.customer_workspace_id,
+            action="platform_loan_disbursed",
+            resource_type="platform_loan_disbursement",
+            resource_id=str(disbursement.id),
+            details={
+                "loan_id": str(disbursement.loan_id),
+                "amount_minor": disbursement.amount_minor,
+                "currency_code": disbursement.currency_code,
+                "funding_source": disbursement.funding_source,
+            },
+        ))
         loan = db.session.get(PlatformLoan, loan_uuid)
         db.session.commit()
 
@@ -5686,6 +5726,20 @@ def submit_platform_application():
             ],
         )
         db.session.add(assessment)
+        db.session.add(AuditLog(
+            workspace_id=workspace_id,
+            user_id=customer_id,
+            action="platform_loan_application_submitted",
+            resource_type="platform_loan_application",
+            resource_id=str(application.id),
+            details={
+                "product_id": str(product_id),
+                "requested_principal_minor": principal,
+                "currency_code": product.currency_code,
+                "term_count": term_count,
+                "status": application.status,
+            },
+        ))
 
         _notify_platform_owners(
             category="loan_application_updates",

@@ -7633,6 +7633,16 @@ class PesaPilotTestCase(unittest.TestCase):
         self.assertEqual(loan_data["principal_minor"], 0)
         self.assertEqual(loan_data["outstanding_principal_minor"], 0)
         self.assertEqual(loan_data["status"], "created")
+        loan_audit = AuditLog.query.filter_by(
+            user_id=self.user.id,
+            action="platform_loan_created",
+            resource_type="platform_loan",
+            resource_id=loan_data["id"],
+        ).one()
+        self.assertEqual(
+            loan_audit.details["application_id"], str(application.id)
+        )
+        self.assertEqual(loan_audit.details["status"], "created")
         self.assertEqual(PlatformLoan.query.count(), initial_loan_count + 1)
 
     def test_platform_owner_cannot_create_duplicate_platform_loan(self):
@@ -7817,6 +7827,18 @@ class PesaPilotTestCase(unittest.TestCase):
             response.json["disbursement"]["funding_source"],
             "external_investor",
         )
+        disbursement_data = response.json["disbursement"]
+        disbursement_audit = AuditLog.query.filter_by(
+            user_id=self.user.id,
+            action="platform_loan_disbursed",
+            resource_type="platform_loan_disbursement",
+            resource_id=disbursement_data["id"],
+        ).one()
+        self.assertEqual(disbursement_audit.details["amount_minor"], 40000)
+        self.assertEqual(
+            disbursement_audit.details["funding_source"], "external_investor"
+        )
+        self.assertNotIn("notes", disbursement_audit.details)
         self.assertEqual(response.json["loan"]["principal_minor"], 40000)
         self.assertEqual(
             response.json["loan"]["outstanding_principal_minor"],
@@ -7901,6 +7923,15 @@ class PesaPilotTestCase(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200, response.json)
         self.assertEqual(response.json["application"]["status"], "approved")
+        approval_audit = AuditLog.query.filter_by(
+            user_id=self.user.id,
+            action="platform_loan_application_approved",
+            resource_type="platform_loan_application",
+            resource_id=str(application.id),
+        ).one()
+        self.assertEqual(approval_audit.details["status"], "approved")
+        self.assertNotIn("decision_notes", approval_audit.details)
+        self.assertNotIn("customer_decision_message", approval_audit.details)
         self.assertEqual(
             response.json["application"]["approved_principal_minor"],
             100000,
@@ -8077,6 +8108,14 @@ class PesaPilotTestCase(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200, response.json)
         self.assertEqual(response.json["application"]["status"], "rejected")
+        rejection_audit = AuditLog.query.filter_by(
+            user_id=self.user.id,
+            action="platform_loan_application_rejected",
+            resource_type="platform_loan_application",
+            resource_id=str(application.id),
+        ).one()
+        self.assertEqual(rejection_audit.details["status"], "rejected")
+        self.assertNotIn("decision_notes", rejection_audit.details)
         self.assertEqual(
             response.json["application"]["decision_notes"],
             "Insufficient eligibility.",
@@ -8454,6 +8493,19 @@ class PesaPilotTestCase(unittest.TestCase):
         self.assertIsNotNone(application)
         self.assertEqual(application.customer_id, self.user.id)
         self.assertEqual(application.product_id, product.id)
+
+        submission_audit = AuditLog.query.filter_by(
+            user_id=self.user.id,
+            action="platform_loan_application_submitted",
+            resource_type="platform_loan_application",
+            resource_id=str(application.id),
+        ).one()
+        self.assertEqual(submission_audit.workspace_id, self.workspace.id)
+        self.assertEqual(
+            submission_audit.details["requested_principal_minor"], 100000
+        )
+        self.assertNotIn("national_id", submission_audit.details)
+        self.assertNotIn("monthly_income_minor", submission_audit.details)
 
         assessment_data = response.json["affordability_assessment"]
         self.assertEqual(assessment_data["status"], "verified")
