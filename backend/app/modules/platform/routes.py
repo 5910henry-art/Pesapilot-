@@ -1,11 +1,11 @@
 """Platform-level administration routes."""
 
 from flask import jsonify
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 
 from uuid import UUID, uuid4
 
-from sqlalchemy import and_, or_
+from sqlalchemy import and_, func, or_
 
 from flask import current_app, request
 from flask_jwt_extended import get_jwt_identity, jwt_required
@@ -14,6 +14,11 @@ from app.extensions import db
 from app.services.identity import encrypt_national_id, decrypt_national_id
 from app.services.platform_affordability import estimate_affordable_principal
 from app.services.platform_affordability_evidence import build_affordability_evidence_report
+from app.services.platform_accounting import (
+    PlatformAccountingError,
+    create_draft_entry,
+    post_entry,
+)
 from app.models import (
     PlatformLoan,
     PlatformLoanApplication,
@@ -32,6 +37,7 @@ from app.models import (
     PlatformFinancialAccount,
     PlatformLedgerAccount,
     PlatformJournalEntry,
+    PlatformJournalLine,
     PlatformAccountingSettings,
 )
 from app.models.core import (
@@ -368,8 +374,19 @@ def get_owner_platform_portfolio_report():
         disbursements = PlatformLoanDisbursement.query.all()
         payments = PlatformLoanPayment.query.all()
         installments = PlatformLoanInstallment.query.all()
+        late_fees = PlatformLoanLateFee.query.all()
+        late_fee_payments = PlatformLoanLateFeePayment.query.all()
 
         reports = {}
+        loans_by_id = {loan.id: loan for loan in loans}
+        overdue_loan_ids_by_currency = {}
+        par_loan_ids = {
+            "par30": {},
+            "par60": {},
+            "par90": {},
+        }
+
+        ageing_buckets = ("1_30", "31_60", "61_90", "91_plus")
 
         def currency_report(currency_code):
             return reports.setdefault(currency_code, {
@@ -386,7 +403,27 @@ def get_owner_platform_portfolio_report():
                 "failed_repayments_minor": 0,
                 "overdue_installment_count": 0,
                 "overdue_loan_count": 0,
+                "written_off_loan_count": 0,
                 "loan_status_counts": {},
+                "arrears_ageing": {
+                    bucket: {
+                        "installment_count": 0,
+                        "unpaid_amount_minor": 0,
+                    }
+                    for bucket in ageing_buckets
+                },
+                "portfolio_at_risk": {
+                    key: {
+                        "loan_count": 0,
+                        "amount_minor": 0,
+                        "denominator_minor": 0,
+                        "percent": 0,
+                    }
+                    for key in ("par30", "par60", "par90")
+                },
+                "late_fees_assessed_minor": 0,
+                "late_fees_collected_minor": 0,
+                "late_fees_outstanding_minor": 0,
                 "funding_sources": {
                     "pesapilot_capital": 0,
                     "external_investor": 0,
@@ -403,6 +440,12 @@ def get_owner_platform_portfolio_report():
             report["loan_status_counts"][status] = (
                 report["loan_status_counts"].get(status, 0) + 1
             )
+            if status == "written_off":
+                report["written_off_loan_count"] += 1
+
+            if status not in ("paid", "cancelled", "written_off"):
+                for key in par_loan_ids:
+                    par_loan_ids[key].setdefault(loan.currency_code, set())
 
         for item in disbursements:
             report = currency_report(item.currency_code)
@@ -423,26 +466,95 @@ def get_owner_platform_portfolio_report():
             elif payment.status == "failed":
                 report["failed_repayments_minor"] += payment.amount_minor
 
-        overdue_loan_ids = set()
-
         for installment in installments:
+            unpaid_minor = max(
+                0, installment.amount_minor - installment.paid_minor
+            )
             if (
-                installment.due_date < today
-                and installment.status != "waived"
-                and installment.paid_minor < installment.amount_minor
+                installment.due_date is None
+                or installment.due_date >= today
+                or installment.status == "waived"
+                or unpaid_minor <= 0
             ):
-                loan = next(
-                    (item for item in loans if item.id == installment.loan_id),
-                    None,
-                )
-                if loan is not None:
-                    report = currency_report(loan.currency_code)
-                    report["overdue_installment_count"] += 1
-                    overdue_loan_ids.add(loan.id)
+                continue
 
-        for loan in loans:
-            if loan.id in overdue_loan_ids:
-                currency_report(loan.currency_code)["overdue_loan_count"] += 1
+            loan = loans_by_id.get(installment.loan_id)
+            if loan is None:
+                continue
+
+            report = currency_report(loan.currency_code)
+            overdue_days = (today - installment.due_date).days
+            report["overdue_installment_count"] += 1
+
+            overdue_loan_ids_by_currency.setdefault(
+                loan.currency_code, set()
+            ).add(loan.id)
+
+            if overdue_days <= 30:
+                bucket = "1_30"
+            elif overdue_days <= 60:
+                bucket = "31_60"
+            elif overdue_days <= 90:
+                bucket = "61_90"
+            else:
+                bucket = "91_plus"
+
+            report["arrears_ageing"][bucket]["installment_count"] += 1
+            report["arrears_ageing"][bucket]["unpaid_amount_minor"] += unpaid_minor
+
+            if loan.status not in ("paid", "cancelled", "written_off"):
+                for key, threshold in (
+                    ("par30", 30),
+                    ("par60", 60),
+                    ("par90", 90),
+                ):
+                    if overdue_days >= threshold:
+                        par_loan_ids[key].setdefault(
+                            loan.currency_code, set()
+                        ).add(loan.id)
+
+        for currency_code, loan_ids in overdue_loan_ids_by_currency.items():
+            currency_report(currency_code)["overdue_loan_count"] = len(loan_ids)
+
+        for fee in late_fees:
+            report = currency_report(fee.currency_code)
+            report["late_fees_assessed_minor"] += fee.amount_minor
+            report["late_fees_outstanding_minor"] += max(
+                0, fee.amount_minor - fee.paid_minor
+            )
+
+        for fee_payment in late_fee_payments:
+            if fee_payment.status == "confirmed":
+                report = currency_report(fee_payment.currency_code)
+                report["late_fees_collected_minor"] += fee_payment.amount_minor
+
+        for currency_code, report in reports.items():
+            eligible_outstanding_minor = sum(
+                loan.outstanding_principal_minor
+                for loan in loans
+                if loan.currency_code == currency_code
+                and loan.status not in ("paid", "cancelled", "written_off")
+            )
+
+            for key in ("par30", "par60", "par90"):
+                at_risk_ids = par_loan_ids[key].get(currency_code, set())
+                at_risk_minor = sum(
+                    loans_by_id[loan_id].outstanding_principal_minor
+                    for loan_id in at_risk_ids
+                )
+                report["portfolio_at_risk"][key] = {
+                    "loan_count": len(at_risk_ids),
+                    "amount_minor": at_risk_minor,
+                    "denominator_minor": eligible_outstanding_minor,
+                    "percent": (
+                        round(
+                            at_risk_minor / eligible_outstanding_minor * 100,
+                            2,
+                        )
+                        if eligible_outstanding_minor > 0
+                        else 0
+                    ),
+                }
 
         return jsonify({
             "success": True,
@@ -462,6 +574,276 @@ def get_owner_platform_portfolio_report():
             "message": "Portfolio report could not be generated.",
         }), 500
 
+
+
+
+@platform_bp.get("/owner/reports/accounting")
+@platform_owner_required()
+def get_owner_accounting_report():
+    """Generate platform financial statements from posted journal entries."""
+    try:
+        raw_start = request.args.get("start_date", "").strip()
+        raw_end = request.args.get("end_date", "").strip()
+        currency_code = request.args.get("currency_code", "").strip().upper()
+
+        try:
+            start_date = date.fromisoformat(raw_start) if raw_start else None
+            end_date = date.fromisoformat(raw_end) if raw_end else date.today()
+        except ValueError:
+            return jsonify({
+                "success": False,
+                "message": "Dates must use YYYY-MM-DD format.",
+            }), 400
+
+        if start_date and start_date > end_date:
+            return jsonify({
+                "success": False,
+                "message": "start_date cannot be after end_date.",
+            }), 400
+
+        if currency_code and (
+            len(currency_code) != 3 or not currency_code.isalpha()
+        ):
+            return jsonify({
+                "success": False,
+                "message": "currency_code must be a valid three-letter code.",
+            }), 400
+
+        settings = PlatformAccountingSettings.query.filter_by(id=1).first()
+        if settings is None:
+            return jsonify({
+                "success": False,
+                "message": "Platform accounting has not been configured.",
+            }), 400
+
+        end_boundary = datetime.combine(end_date, datetime.max.time(), tzinfo=timezone.utc)
+        start_boundary = (
+            datetime.combine(start_date, datetime.min.time(), tzinfo=timezone.utc)
+            if start_date else None
+        )
+
+        query = (
+            db.session.query(
+                PlatformJournalEntry,
+                PlatformJournalLine,
+                PlatformLedgerAccount,
+                PlatformFinancialAccount,
+            )
+            .join(
+                PlatformJournalLine,
+                PlatformJournalLine.journal_entry_id == PlatformJournalEntry.id,
+            )
+            .join(
+                PlatformLedgerAccount,
+                PlatformLedgerAccount.id == PlatformJournalLine.ledger_account_id,
+            )
+            .outerjoin(
+                PlatformFinancialAccount,
+                PlatformFinancialAccount.id == PlatformLedgerAccount.financial_account_id,
+            )
+            .filter(
+                PlatformJournalEntry.status == "posted",
+                PlatformJournalEntry.transaction_date <= end_boundary,
+            )
+        )
+
+        if currency_code:
+            query = query.filter(
+                PlatformJournalLine.currency_code == currency_code
+            )
+
+        records = query.order_by(
+            PlatformJournalEntry.transaction_date,
+            PlatformJournalEntry.reference,
+        ).all()
+
+        accounts = {}
+        period_rows = []
+        cumulative_income = 0
+        cumulative_expenses = 0
+        for entry, line, account, financial_account in records:
+            functional_amount = (
+                line.functional_debit_minor - line.functional_credit_minor
+            )
+            if account.account_class == "income":
+                cumulative_income -= functional_amount
+            elif account.account_class == "expense":
+                cumulative_expenses += functional_amount
+
+            item = accounts.setdefault(str(account.id), {
+                "ledger_account_id": str(account.id),
+                "code": account.code,
+                "name": account.name,
+                "account_class": account.account_class,
+                "normal_balance": account.normal_balance,
+                "currency_code": line.currency_code,
+                "financial_account": (
+                    {
+                        "id": str(financial_account.id),
+                        "name": financial_account.name,
+                        "account_type": financial_account.account_type,
+                    } if financial_account else None
+                ),
+                "debit_minor": 0,
+                "credit_minor": 0,
+                "functional_debit_minor": 0,
+                "functional_credit_minor": 0,
+            })
+
+            item["debit_minor"] += line.debit_minor
+            item["credit_minor"] += line.credit_minor
+            item["functional_debit_minor"] += line.functional_debit_minor
+            item["functional_credit_minor"] += line.functional_credit_minor
+
+            in_period = (
+                start_boundary is None
+                or entry.transaction_date >= start_boundary
+            )
+            if in_period:
+                period_rows.append((entry, line, account, financial_account))
+
+        trial_balance = []
+        totals = {
+            "debit_minor": 0,
+            "credit_minor": 0,
+            "functional_debit_minor": 0,
+            "functional_credit_minor": 0,
+        }
+        class_totals = {
+            key: 0 for key in ("asset", "liability", "equity", "income", "expense")
+        }
+
+        for item in accounts.values():
+            debit = item["debit_minor"]
+            credit = item["credit_minor"]
+            functional_debit = item["functional_debit_minor"]
+            functional_credit = item["functional_credit_minor"]
+            balance = (
+                debit - credit
+                if item["normal_balance"] == "debit"
+                else credit - debit
+            )
+            functional_balance = (
+                functional_debit - functional_credit
+                if item["normal_balance"] == "debit"
+                else functional_credit - functional_debit
+            )
+            row = {
+                **item,
+                "balance_minor": balance,
+                "functional_balance_minor": functional_balance,
+            }
+            trial_balance.append(row)
+            for key in totals:
+                totals[key] += item[key]
+            class_totals[item["account_class"]] += functional_balance
+
+        trial_balance.sort(key=lambda row: row["code"])
+
+        income = 0
+        expenses = 0
+        cash_accounts = {}
+        general_ledger = []
+
+        for entry, line, account, financial_account in period_rows:
+            functional_amount = (
+                line.functional_debit_minor - line.functional_credit_minor
+            )
+            if account.account_class == "income":
+                income -= functional_amount
+            elif account.account_class == "expense":
+                expenses += functional_amount
+
+            if financial_account:
+                cash = cash_accounts.setdefault(str(account.id), {
+                    "ledger_account_id": str(account.id),
+                    "account_name": account.name,
+                    "account_type": financial_account.account_type,
+                    "currency_code": line.currency_code,
+                    "opening_balance_minor": 0,
+                    "inflows_minor": 0,
+                    "outflows_minor": 0,
+                    "closing_balance_minor": 0,
+                })
+                movement = line.debit_minor - line.credit_minor
+                cash["inflows_minor"] += max(movement, 0)
+                cash["outflows_minor"] += max(-movement, 0)
+
+            general_ledger.append({
+                "transaction_date": entry.transaction_date.isoformat(),
+                "reference": entry.reference,
+                "description": entry.description,
+                "ledger_account_code": account.code,
+                "ledger_account_name": account.name,
+                "account_class": account.account_class,
+                "currency_code": line.currency_code,
+                "debit_minor": line.debit_minor,
+                "credit_minor": line.credit_minor,
+                "functional_debit_minor": line.functional_debit_minor,
+                "functional_credit_minor": line.functional_credit_minor,
+                "memo": line.memo,
+            })
+
+        # Opening and closing cash are based on cumulative posted balances.
+        for account_id, cash in cash_accounts.items():
+            account = accounts[account_id]
+            period_movement = cash["inflows_minor"] - cash["outflows_minor"]
+            closing = account["debit_minor"] - account["credit_minor"]
+            cash["closing_balance_minor"] = closing
+            cash["opening_balance_minor"] = closing - period_movement
+
+        cumulative_earnings = cumulative_income - cumulative_expenses
+        assets = class_totals["asset"]
+        liabilities = class_totals["liability"]
+        equity = class_totals["equity"]
+        total_equity = equity + cumulative_earnings
+
+        return jsonify({
+            "success": True,
+            "functional_currency_code": settings.functional_currency_code,
+            "start_date": start_date.isoformat() if start_date else None,
+            "end_date": end_date.isoformat(),
+            "currency_filter": currency_code or None,
+            "trial_balance": {
+                "accounts": trial_balance,
+                **totals,
+                "balanced": totals["functional_debit_minor"]
+                == totals["functional_credit_minor"],
+            },
+            "income_statement": {
+                "income_minor": income,
+                "expenses_minor": expenses,
+                "net_income_minor": income - expenses,
+            },
+            "balance_sheet": {
+                "assets_minor": assets,
+                "liabilities_minor": liabilities,
+                "equity_minor": equity,
+                "retained_earnings_minor": cumulative_earnings,
+                "current_period_net_income_minor": income - expenses,
+                "total_equity_minor": total_equity,
+                "liabilities_and_equity_minor": liabilities + total_equity,
+                "balanced": assets == liabilities + total_equity,
+            },
+            "cash_flow": {
+                "accounts": list(cash_accounts.values()),
+                "inflows_minor": sum(
+                    item["inflows_minor"] for item in cash_accounts.values()
+                ),
+                "outflows_minor": sum(
+                    item["outflows_minor"] for item in cash_accounts.values()
+                ),
+            },
+            "general_ledger": general_ledger,
+        }), 200
+
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Platform accounting report failed")
+        return jsonify({
+            "success": False,
+            "message": "Accounting report could not be generated.",
+        }), 500
 
 @platform_bp.get("/owner/collections")
 @platform_owner_required()
@@ -1611,6 +1993,11 @@ def _record_owner_investor_capital_transaction(
                 "reference": data.get("reference"),
                 "notes": data.get("notes"),
             },
+            **(
+                {"exchange_rate": data.get("exchange_rate")}
+                if transaction_type == "contribution"
+                else {}
+            ),
         )
         db.session.commit()
 
@@ -4054,6 +4441,167 @@ def list_owner_platform_financial_accounts():
             "success": False,
             "message": "Platform financial accounts could not be loaded.",
         }), 500
+
+
+@platform_bp.post("/owner/financial-accounts/<account_id>/funding")
+@platform_owner_required()
+def fund_owner_platform_financial_account(account_id):
+    """Post owner capital, other income, or an internal account transfer."""
+    owner_id = _customer_id()
+    if owner_id is None:
+        return jsonify({"success": False, "message": "A valid owner identity is required."}), 401
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"success": False, "message": "A valid JSON request body is required."}), 400
+
+    try:
+        account_uuid = UUID(str(account_id))
+        amount_minor = data.get("amount_minor")
+        if isinstance(amount_minor, bool) or not isinstance(amount_minor, int) or amount_minor <= 0:
+            raise ValueError("Amount must be a positive integer in minor units.")
+
+        source = data.get("source")
+        if source not in ("owner_capital", "other_income", "transfer"):
+            raise ValueError("Funding source must be owner_capital, other_income or transfer.")
+
+        raw_date = data.get("transaction_date")
+        if not isinstance(raw_date, str) or not raw_date.strip():
+            raise ValueError("A timezone-aware transaction date is required.")
+        transaction_date = datetime.fromisoformat(raw_date.strip().replace("Z", "+00:00"))
+        if transaction_date.tzinfo is None or transaction_date.utcoffset() is None:
+            raise ValueError("A timezone-aware transaction date is required.")
+
+        reference = data.get("reference")
+        if reference is not None and not isinstance(reference, str):
+            raise ValueError("Reference must be text.")
+        reference = reference.strip() if reference else f"PL-FUND-{uuid4().hex[:16].upper()}"
+
+        description = data.get("description") or f"Platform account funding: {source}"
+        if not isinstance(description, str) or not description.strip():
+            raise ValueError("Description must be text.")
+
+        account = db.session.get(PlatformFinancialAccount, account_uuid)
+        if account is None or not account.is_active:
+            return jsonify({"success": False, "message": "Destination account is unavailable."}), 404
+
+        cash_ledger = PlatformLedgerAccount.query.filter_by(
+            financial_account_id=account.id,
+            currency_code=account.currency_code,
+            account_class="asset",
+            normal_balance="debit",
+            is_active=True,
+        ).with_for_update().one_or_none()
+        if cash_ledger is None:
+            raise ValueError("The destination account has no active asset ledger.")
+
+        exchange_rate = data.get("exchange_rate")
+        lines = [{
+            "ledger_account_id": cash_ledger.id,
+            "debit_minor": amount_minor,
+            "credit_minor": 0,
+            "exchange_rate": exchange_rate,
+            "memo": "Funds received",
+        }]
+
+        if source == "transfer":
+            source_account_id = UUID(str(data.get("source_account_id")))
+            if source_account_id == account.id:
+                raise ValueError("Source and destination accounts must be different.")
+
+            source_account = db.session.get(PlatformFinancialAccount, source_account_id)
+            if source_account is None or not source_account.is_active:
+                raise ValueError("Source account is unavailable.")
+            if source_account.currency_code != account.currency_code:
+                raise ValueError("Transfers must use accounts with the same currency.")
+
+            source_ledger = PlatformLedgerAccount.query.filter_by(
+                financial_account_id=source_account.id,
+                currency_code=source_account.currency_code,
+                account_class="asset",
+                normal_balance="debit",
+                is_active=True,
+            ).with_for_update().one_or_none()
+            if source_ledger is None:
+                raise ValueError("The source account has no active asset ledger.")
+
+            lines.append({
+                "ledger_account_id": source_ledger.id,
+                "debit_minor": 0,
+                "credit_minor": amount_minor,
+                "exchange_rate": exchange_rate,
+                "memo": "Funds transferred out",
+            })
+        else:
+            currency_code = account.currency_code
+            ledger_code = (
+                f"PL-OWNER-CAPITAL-{currency_code}"
+                if source == "owner_capital"
+                else f"PL-OTHER-INCOME-{currency_code}"
+            )
+            ledger_name = "Owner's Capital" if source == "owner_capital" else "Other Income"
+            ledger_class = "equity" if source == "owner_capital" else "income"
+
+            offset_ledger = PlatformLedgerAccount.query.filter_by(
+                code=ledger_code
+            ).with_for_update().one_or_none()
+
+            if offset_ledger is None:
+                offset_ledger = PlatformLedgerAccount(
+                    financial_account_id=None,
+                    code=ledger_code,
+                    name=ledger_name,
+                    account_class=ledger_class,
+                    normal_balance="credit",
+                    currency_code=currency_code,
+                    is_system=True,
+                    is_active=True,
+                )
+                db.session.add(offset_ledger)
+                db.session.flush()
+            elif not (
+                offset_ledger.financial_account_id is None
+                and offset_ledger.currency_code == currency_code
+                and offset_ledger.account_class == ledger_class
+                and offset_ledger.normal_balance == "credit"
+                and offset_ledger.is_system
+                and offset_ledger.is_active
+            ):
+                raise ValueError(f"System ledger {ledger_code} is incorrectly configured.")
+
+            lines.append({
+                "ledger_account_id": offset_ledger.id,
+                "debit_minor": 0,
+                "credit_minor": amount_minor,
+                "exchange_rate": exchange_rate,
+                "memo": f"{ledger_name} recognized",
+            })
+
+        entry = create_draft_entry(
+            created_by=owner_id,
+            reference=reference,
+            description=description.strip(),
+            transaction_date=transaction_date,
+            lines=lines,
+        )
+        post_entry(entry_id=entry.id, posted_by=owner_id)
+        db.session.commit()
+
+        return jsonify({
+            "success": True,
+            "message": "Platform account funding posted successfully.",
+            "journal_entry_id": str(entry.id),
+            "reference": entry.reference,
+            "status": entry.status,
+        }), 201
+
+    except (ValueError, TypeError, AttributeError, PlatformAccountingError) as exc:
+        db.session.rollback()
+        return jsonify({"success": False, "message": str(exc)}), 400
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Platform account funding failed")
+        return jsonify({"success": False, "message": "Platform account funding could not be posted."}), 500
 
 
 @platform_bp.get("/owner/products")

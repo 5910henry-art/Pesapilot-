@@ -815,6 +815,19 @@ export const platformOwnerApi = {
     return apiRequest("/platform/owner/reports/portfolio");
   },
 
+  getAccountingReport(options = {}) {
+    const params = new URLSearchParams();
+    for (const key of ["start_date", "end_date", "currency_code"]) {
+      if (options[key] !== undefined && options[key] !== "") {
+        params.set(key, String(options[key]));
+      }
+    }
+    const query = params.toString();
+    return apiRequest(
+      `/platform/owner/reports/accounting${query ? `?${query}` : ""}`
+    );
+  },
+
   getAccountingSettings() {
     return apiRequest("/platform/owner/accounting-settings");
   },
@@ -840,6 +853,16 @@ export const platformOwnerApi = {
       method: "POST",
       body: JSON.stringify(payload),
     });
+  },
+
+  fundFinancialAccount(accountId, payload) {
+    return apiRequest(
+      `/platform/owner/financial-accounts/${encodeURIComponent(accountId)}/funding`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    );
   },
 
   listCustomerAccounts(loanId) {

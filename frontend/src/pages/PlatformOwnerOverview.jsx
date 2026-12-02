@@ -12,6 +12,9 @@ import {
   ShieldCheck,
   Activity,
   ArrowUpRight,
+  Gauge,
+  CalendarClock,
+  ReceiptText,
 } from "lucide-react";
 import { platformOwnerApi } from "../api/client";
 
@@ -89,6 +92,18 @@ function PortfolioSection({ item }) {
 
   const overdueLoans = Number(item.overdue_loan_count || 0);
   const overdueInstallments = Number(item.overdue_installment_count || 0);
+  const par = item.portfolio_at_risk || {};
+  const ageing = item.arrears_ageing || {};
+  const statusCounts = item.loan_status_counts || {};
+  const statusLabels = {
+    created: "Created",
+    funding: "Funding",
+    active: "Active",
+    overdue: "Overdue",
+    paid: "Paid",
+    written_off: "Written off",
+    cancelled: "Cancelled",
+  };
 
   return (
     <section className="po-overview-currency-section">
@@ -240,6 +255,144 @@ function PortfolioSection({ item }) {
           </div>
         </section>
       </div>
+
+      <div className="po-overview-insight-grid po-portfolio-detail-grid">
+        <section className="po-overview-panel">
+          <div className="po-overview-panel-heading">
+            <div>
+              <span className="po-overview-eyebrow">CREDIT QUALITY</span>
+              <h3>Portfolio at risk</h3>
+            </div>
+            <span className="po-overview-panel-icon">
+              <Gauge size={18} />
+            </span>
+          </div>
+
+          <div className="po-detail-list">
+            {[
+              ["PAR30", par.par30],
+              ["PAR60", par.par60],
+              ["PAR90", par.par90],
+            ].map(([label, metric]) => (
+              <div className="po-detail-row" key={label}>
+                <div>
+                  <strong>{label}</strong>
+                  <small>
+                    {Number(metric?.loan_count || 0).toLocaleString("en-KE")} loans at risk
+                  </small>
+                </div>
+                <div className="po-detail-value">
+                  <strong>{formatPercent(Number(metric?.percent || 0))}</strong>
+                  <small>{formatMoney(metric?.amount_minor, currency)}</small>
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="po-detail-note">
+            Risk exposure uses each affected loan's outstanding principal, counted once per threshold.
+          </p>
+        </section>
+
+        <section className="po-overview-panel">
+          <div className="po-overview-panel-heading">
+            <div>
+              <span className="po-overview-eyebrow">COLLECTIONS HEALTH</span>
+              <h3>Arrears ageing</h3>
+            </div>
+            <span className="po-overview-panel-icon">
+              <CalendarClock size={18} />
+            </span>
+          </div>
+
+          <div className="po-detail-list">
+            {[
+              ["1–30 days", ageing["1_30"]],
+              ["31–60 days", ageing["31_60"]],
+              ["61–90 days", ageing["61_90"]],
+              ["91+ days", ageing["91_plus"]],
+            ].map(([label, bucket]) => (
+              <div className="po-detail-row" key={label}>
+                <div>
+                  <strong>{label}</strong>
+                  <small>
+                    {Number(bucket?.installment_count || 0).toLocaleString("en-KE")} installments
+                  </small>
+                </div>
+                <div className="po-detail-value">
+                  <strong>{formatMoney(bucket?.unpaid_amount_minor, currency)}</strong>
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="po-detail-note">
+            Amounts show unpaid instalment balances as of the report date.
+          </p>
+        </section>
+
+        <section className="po-overview-panel">
+          <div className="po-overview-panel-heading">
+            <div>
+              <span className="po-overview-eyebrow">FEE PERFORMANCE</span>
+              <h3>Late fees</h3>
+            </div>
+            <span className="po-overview-panel-icon">
+              <ReceiptText size={18} />
+            </span>
+          </div>
+
+          <div className="po-detail-list">
+            <div className="po-detail-row">
+              <div><strong>Assessed</strong></div>
+              <div className="po-detail-value">
+                <strong>{formatMoney(item.late_fees_assessed_minor, currency)}</strong>
+              </div>
+            </div>
+            <div className="po-detail-row">
+              <div><strong>Collected</strong></div>
+              <div className="po-detail-value">
+                <strong>{formatMoney(item.late_fees_collected_minor, currency)}</strong>
+              </div>
+            </div>
+            <div className="po-detail-row">
+              <div><strong>Outstanding</strong></div>
+              <div className="po-detail-value">
+                <strong>{formatMoney(item.late_fees_outstanding_minor, currency)}</strong>
+              </div>
+            </div>
+          </div>
+          <p className="po-detail-note">
+            Reversed late-fee payments are excluded from collected fees.
+          </p>
+        </section>
+
+        <section className="po-overview-panel">
+          <div className="po-overview-panel-heading">
+            <div>
+              <span className="po-overview-eyebrow">LOAN DISTRIBUTION</span>
+              <h3>Loan status</h3>
+            </div>
+            <span className="po-overview-panel-icon">
+              <BriefcaseBusiness size={18} />
+            </span>
+          </div>
+
+          <div className="po-detail-list">
+            {Object.entries(statusLabels).map(([status, label]) => (
+              <div className="po-detail-row" key={status}>
+                <div><strong>{label}</strong></div>
+                <div className="po-detail-value">
+                  <strong>
+                    {Number(statusCounts[status] || 0).toLocaleString("en-KE")}
+                  </strong>
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="po-detail-note">
+            {Number(item.written_off_loan_count || 0).toLocaleString("en-KE")} written-off loans recorded.
+          </p>
+        </section>
+      </div>
     </section>
   );
 }
@@ -294,6 +447,35 @@ export default function PlatformOwnerOverview() {
 
   useEffect(() => {
     loadReports();
+  }, []);
+
+  // Refresh platform statistics and activity without reloading the portfolio.
+  useEffect(() => {
+    let active = true;
+    let inFlight = false;
+
+    const refreshActivity = async () => {
+      if (inFlight) return;
+      inFlight = true;
+
+      try {
+        const latestOverview = await platformOwnerApi.getOverview();
+        if (active) {
+          setOverview(latestOverview);
+        }
+      } catch {
+        // Keep the last successful activity feed visible if polling fails.
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    const intervalId = window.setInterval(refreshActivity, 30000);
+
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+    };
   }, []);
 
   const stats = overview?.stats || {};
@@ -446,30 +628,36 @@ export default function PlatformOwnerOverview() {
         )}
 
         {recentActivity.length > 0 && (
-          <div className="po-overview-panel">
-            <div className="po-activity-list">
-              {recentActivity.map((event, index) => (
+          <div className="po-overview-panel po-activity-ticker-panel">
+            <div className="po-activity-ticker" tabIndex={0} aria-label="Scrolling recent platform activity">
+              {[0, 1].map((copy) => (
                 <div
-                  className="po-activity-row"
-                  key={`${event.created_at || "event"}-${index}`}
+                  className="po-activity-track"
+                  key={copy}
+                  aria-hidden={copy === 1 ? "true" : undefined}
                 >
-                  <span className="po-overview-panel-icon">
-                    <Activity size={17} />
-                  </span>
-                  <div className="po-activity-copy">
-                    <strong>{String(event.action || "Platform activity").replaceAll("_", " ")}</strong>
-                    <span>
-                      {event.resource_type || "Platform"} · {event.actor || "System"}
-                    </span>
-                  </div>
-                  <time>
-                    {event.created_at
-                      ? new Date(event.created_at).toLocaleString("en-KE", {
-                          dateStyle: "medium",
-                          timeStyle: "short",
-                        })
-                      : "Time unavailable"}
-                  </time>
+                  {recentActivity.map((event, index) => (
+                    <div
+                      className="po-activity-ticker-item"
+                      key={`${copy}-${event.created_at || "event"}-${index}`}
+                    >
+                      <Activity size={15} />
+                      <strong>
+                        {String(event.action || "Platform activity").replaceAll("_", " ")}
+                      </strong>
+                      <span>
+                        {event.resource_type || "Platform"} · {event.actor || "System"}
+                      </span>
+                      <time>
+                        {event.created_at
+                          ? new Date(event.created_at).toLocaleString("en-KE", {
+                              dateStyle: "medium",
+                              timeStyle: "short",
+                            })
+                          : "Time unavailable"}
+                      </time>
+                    </div>
+                  ))}
                 </div>
               ))}
             </div>

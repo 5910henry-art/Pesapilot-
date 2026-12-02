@@ -23509,58 +23509,1187 @@ button { font: inherit; cursor: pointer; }
   }
 }
 
-/* Platform Owner — recent activity */
-.platform-owner-shell .po-activity-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  margin-top: 14px;
+/* Platform Owner — compact live activity ticker */
+.platform-owner-shell .po-activity-ticker-panel {
+  padding: 10px 0;
+  overflow: hidden;
 }
 
-.platform-owner-shell .po-activity-row {
+.platform-owner-shell .po-activity-ticker {
+  display: flex;
+  width: 100%;
+  overflow: hidden;
+  outline: none;
+}
+
+.platform-owner-shell .po-activity-ticker:focus-visible {
+  outline: 2px solid #62cde9;
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+
+.platform-owner-shell .po-activity-track {
   display: flex;
   align-items: center;
-  gap: 11px;
-  min-width: 0;
-  padding: 12px 0;
-  border-bottom: 1px solid rgba(148, 163, 184, .13);
+  flex: 0 0 auto;
+  width: max-content;
+  animation: po-activity-marquee 42s linear infinite;
 }
 
-.platform-owner-shell .po-activity-row:last-child {
-  border-bottom: 0;
-  padding-bottom: 0;
+.platform-owner-shell .po-activity-ticker:hover .po-activity-track,
+.platform-owner-shell .po-activity-ticker:focus .po-activity-track {
+  animation-play-state: paused;
 }
 
-.platform-owner-shell .po-activity-copy {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
+.platform-owner-shell .po-activity-ticker-item {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 9px;
+  padding: 8px 18px;
+  border-right: 1px solid rgba(148, 163, 184, .15);
+  white-space: nowrap;
+  color: #91a2b9;
+  font-size: 11px;
 }
 
-.platform-owner-shell .po-activity-copy strong {
-  overflow-wrap: anywhere;
+.platform-owner-shell .po-activity-ticker-item svg {
+  flex: 0 0 auto;
+  color: #62cde9;
+}
+
+.platform-owner-shell .po-activity-ticker-item strong {
   color: #e8eef9;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 750;
 }
 
-.platform-owner-shell .po-activity-copy span {
-  overflow-wrap: anywhere;
-  color: #91a2b9;
+.platform-owner-shell .po-activity-ticker-item time {
+  color: #7f91aa;
   font-size: 10px;
-  line-height: 1.45;
+}
+
+@keyframes po-activity-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-100%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .platform-owner-shell .po-activity-track {
+    animation: none;
+  }
+
+  .platform-owner-shell .po-activity-ticker {
+    overflow-x: auto;
+  }
+}
+
+@media (max-width: 640px) {
+  .platform-owner-shell .po-activity-ticker-item {
+    gap: 7px;
+    padding: 8px 12px;
+  }
+}
+
+/* Platform Owner — lending portfolio detail panels */
+.po-portfolio-detail-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 12px;
+}
+
+.po-detail-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin-top: 12px;
+}
+
+.po-detail-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 0;
+  border-bottom: 1px solid #e7eee9;
+}
+
+.po-detail-row:last-child {
+  border-bottom: 0;
+}
+
+.po-detail-row > div:first-child,
+.po-detail-value {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.po-detail-row strong {
+  color: #24372d;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.po-detail-row small {
+  color: #718078;
+  font-size: 11px;
+}
+
+.po-detail-value {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.po-detail-note {
+  margin: 10px 0 0;
+  color: #718078;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.platform-owner-shell .po-detail-row {
+  border-bottom-color: rgba(148, 163, 184, .14);
+}
+
+.platform-owner-shell .po-detail-row strong {
+  color: #e8eef9;
+}
+
+.platform-owner-shell .po-detail-row small,
+.platform-owner-shell .po-detail-note {
+  color: #9aabc0;
+}
+
+@media (max-width: 760px) {
+  .po-portfolio-detail-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Platform accounting reports — responsive tables */
+.platform-owner-shell .platform-owner-finance-page {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.platform-owner-shell .platform-owner-finance-page .overflow-x-auto {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+
+.platform-owner-shell .platform-owner-finance-page .overflow-x-auto table {
+  width: 100%;
+  min-width: 680px;
+  border-collapse: collapse;
+}
+
+.platform-owner-shell .platform-owner-finance-page .overflow-x-auto th,
+.platform-owner-shell .platform-owner-finance-page .overflow-x-auto td {
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .platform-owner-shell .platform-owner-finance-page,
+  .platform-owner-shell .platform-owner-finance-page .platform-owner-finance-section,
+  .platform-owner-shell .platform-owner-finance-page .platform-owner-finance-panel {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .platform-owner-shell .platform-owner-finance-page .overflow-x-auto table {
+    min-width: 720px;
+  }
+}
+
+/* =========================================================
+   PLATFORM ACCOUNTING — CLEAN PREMIUM FINANCE UI
+   ========================================================= */
+
+.platform-owner-shell .platform-owner-finance-page {
+  color: #e8eef8 !important;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-finance-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 2px;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-finance-title {
+  color: #f8fafc !important;
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  font-weight: 750;
+  letter-spacing: -0.7px;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-finance-subtitle {
+  color: #94a3b8 !important;
+  margin-top: 6px;
+  line-height: 1.6;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-finance-panel,
+.platform-owner-shell .platform-owner-finance-page .platform-owner-accounting-settings {
+  background: #111c2e !important;
+  border: 1px solid #26364d !important;
+  border-radius: 16px !important;
+  padding: 22px !important;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 16%) !important;
+  min-width: 0;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-finance-panel-title,
+.platform-owner-shell .platform-owner-finance-page h2 {
+  color: #f1f5f9 !important;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: -.2px;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-finance-muted,
+.platform-owner-shell .platform-owner-finance-page .platform-owner-accounting-note {
+  color: #94a3b8 !important;
+  line-height: 1.6;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-accounting-settings-heading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 22px;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-accounting-settings-icon {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: #102d48 !important;
+  color: #38bdf8 !important;
+  border: 1px solid #1d496b !important;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-accounting-current {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-accounting-current strong {
+  color: #f8fafc !important;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-accounting-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+  align-items: end;
+  margin-top: 18px;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-accounting-form label {
+  color: #cbd5e1 !important;
+  font-size: .84rem;
+  font-weight: 600;
+  grid-column: 1 / -1;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-accounting-form input,
+.platform-owner-shell .platform-owner-finance-page .platform-owner-accounting-form select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 12px;
+  background: #0b1423 !important;
+  color: #f1f5f9 !important;
+  border: 1px solid #34445b !important;
+  border-radius: 9px !important;
+  color-scheme: dark;
+  font-size: .9rem;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-accounting-form input:focus,
+.platform-owner-shell .platform-owner-finance-page .platform-owner-accounting-form select:focus {
+  outline: none;
+  border-color: #38bdf8 !important;
+  box-shadow: 0 0 0 3px rgb(56 189 248 / 12%) !important;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-accounting-save,
+.platform-owner-shell .platform-owner-finance-page .platform-owner-finance-refresh {
+  min-height: 42px;
+  padding: 10px 16px;
+  border-radius: 9px !important;
+  font-weight: 650;
+  transition: background .2s ease, border-color .2s ease;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-accounting-save {
+  background: #087db5 !important;
+  color: #ffffff !important;
+  border: 1px solid #159bd7 !important;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-accounting-save:hover:not(:disabled) {
+  background: #0796d4 !important;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-finance-refresh {
+  background: #17263a !important;
+  color: #e2e8f0 !important;
+  border: 1px solid #354861 !important;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-finance-refresh:hover {
+  background: #203751 !important;
+  border-color: #38bdf8 !important;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-accounting-success,
+.platform-owner-shell .platform-owner-finance-page .platform-owner-finance-error {
+  border-radius: 10px !important;
+  padding: 12px 14px;
+  line-height: 1.5;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-accounting-success {
+  background: #0d2b27 !important;
+  color: #6ee7b7 !important;
+  border: 1px solid #185b4c !important;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-finance-error {
+  background: #301b25 !important;
+  color: #fda4af !important;
+  border: 1px solid #713344 !important;
+}
+
+.platform-owner-shell .platform-owner-finance-page .overflow-x-auto {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin-top: 14px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border: 1px solid #293a50;
+  border-radius: 10px;
+  background: #0d1727;
+  -webkit-overflow-scrolling: touch;
+}
+
+.platform-owner-shell .platform-owner-finance-page .overflow-x-auto table {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: separate;
+  border-spacing: 0;
+  color: #dbe5f2;
+  font-size: .84rem;
+}
+
+.platform-owner-shell .platform-owner-finance-page .overflow-x-auto thead {
+  background: #1a2a40;
+}
+
+.platform-owner-shell .platform-owner-finance-page .overflow-x-auto th {
+  color: #a9c5df !important;
+  font-size: .76rem;
+  font-weight: 700;
+  letter-spacing: .035em;
+  text-transform: uppercase;
+  padding: 13px 14px !important;
+  border-bottom: 1px solid #344861;
+}
+
+.platform-owner-shell .platform-owner-finance-page .overflow-x-auto td {
+  color: #dbe5f2 !important;
+  padding: 12px 14px !important;
+  border-bottom: 1px solid #223247;
+  white-space: nowrap;
+}
+
+.platform-owner-shell .platform-owner-finance-page .overflow-x-auto tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.platform-owner-shell .platform-owner-finance-page .overflow-x-auto tbody tr:hover {
+  background: rgb(56 189 248 / 5%);
+}
+
+.platform-owner-shell .platform-owner-finance-page .overflow-x-auto th:first-child,
+.platform-owner-shell .platform-owner-finance-page .overflow-x-auto td:first-child {
+  padding-left: 16px !important;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-accounting-note {
+  margin-top: 18px;
+  font-size: .82rem;
+}
+
+@media (max-width: 640px) {
+  .platform-owner-shell .platform-owner-finance-page {
+    gap: 16px;
+  }
+
+  .platform-owner-shell .platform-owner-finance-page .platform-owner-finance-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .platform-owner-shell .platform-owner-finance-page .platform-owner-finance-refresh {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .platform-owner-shell .platform-owner-finance-page .platform-owner-finance-panel,
+  .platform-owner-shell .platform-owner-finance-page .platform-owner-accounting-settings {
+    padding: 15px !important;
+    border-radius: 13px !important;
+  }
+
+  .platform-owner-shell .platform-owner-finance-page .platform-owner-accounting-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .platform-owner-shell .platform-owner-finance-page .overflow-x-auto table {
+    min-width: 720px;
+  }
+}
+
+/* End premium platform accounting UI */
+
+/* Income Statement + Balance Sheet — horizontal layout */
+.platform-owner-shell .platform-owner-finance-page
+.platform-owner-finance-grid.two-columns {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 20px !important;
+  align-items: stretch;
+}
+
+.platform-owner-shell .platform-owner-finance-grid.two-columns
+> .platform-owner-finance-panel {
+  min-width: 0;
+  height: 100%;
+}
+
+@media (max-width: 640px) {
+  .platform-owner-shell .platform-owner-finance-page
+  .platform-owner-finance-grid.two-columns {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+
+/* Consistent horizontal statement rows */
+.platform-owner-shell .platform-owner-finance-page .platform-owner-statement-panel {
+  background: #111c2e !important;
+  color: #e8eef8 !important;
+  border: 1px solid #26364d !important;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-statement-panel h3 {
+  color: #f1f5f9 !important;
+  margin-bottom: 14px;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-statement-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 11px 0;
+  border-bottom: 1px solid #29394f;
+  font-size: .9rem;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-statement-row span {
+  color: #aebed2 !important;
+  min-width: 0;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-statement-row strong {
+  color: #f8fafc !important;
+  text-align: right;
+  white-space: nowrap;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-statement-row.is-total {
+  margin-top: 4px;
+  border-top: 1px solid #3b526d;
+  border-bottom: 0;
+  font-weight: 700;
+}
+
+
+/* Income Statement — three horizontal financial metrics */
+.platform-owner-shell .platform-owner-finance-page .platform-owner-income-metric {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 9px;
+  min-width: 0;
+  padding: 14px 12px;
+  background: #0d192a;
+  border: 1px solid #293d56;
+  border-radius: 11px;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-statement-panel {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-statement-panel > h3 {
+  grid-column: 1 / -1;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-income-metric span {
+  color: #aebed2 !important;
+  font-size: .8rem;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-income-metric strong {
+  color: #f8fafc !important;
+  font-size: clamp(.78rem, 1.5vw, 1.05rem);
+  font-weight: 750;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-income-metric.is-total {
+  background: #102a40;
+  border-color: #23618a;
 }
 
 @media (max-width: 420px) {
-  .platform-owner-shell .po-activity-row {
-    align-items: flex-start;
-    gap: 9px;
-    padding: 10px 0;
+  .platform-owner-shell .platform-owner-finance-page .platform-owner-statement-panel {
+    gap: 6px;
   }
 
-  .platform-owner-shell .po-activity-copy strong {
-    font-size: 11px;
+  .platform-owner-shell .platform-owner-finance-page .platform-owner-income-metric {
+    padding: 10px 7px;
   }
 }
+
+
+/* Balance Sheet — same compact metric cards */
+.platform-owner-shell .platform-owner-finance-page .platform-owner-balance-panel {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-balance-status {
+  grid-column: 1 / -1;
+  padding: 11px 14px;
+  border-radius: 9px;
+  background: #102a27;
+  border: 1px solid #185b4c;
+  color: #6ee7b7 !important;
+  font-size: .84rem;
+  font-weight: 650;
+}
+
+@media (max-width: 420px) {
+  .platform-owner-shell .platform-owner-finance-page .platform-owner-balance-panel {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Accounting filters — matching statement cards */
+.platform-owner-shell .platform-owner-finance-page
+.platform-owner-finance-section .platform-owner-accounting-form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 12px;
+  padding: 16px;
+  margin-top: 16px;
+  background: #0d192a;
+  border: 1px solid #293d56;
+  border-radius: 12px;
+}
+
+.platform-owner-shell .platform-owner-finance-page
+.platform-owner-accounting-form label {
+  display: block;
+  grid-column: auto;
+  color: #aebed2 !important;
+  font-size: .8rem;
+  font-weight: 650;
+  margin-bottom: 7px;
+}
+
+.platform-owner-shell .platform-owner-finance-page
+.platform-owner-accounting-form input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 9px !important;
+  background: #111c2e !important;
+  border: 1px solid #344861 !important;
+  color: #f8fafc !important;
+  color-scheme: dark;
+}
+
+.platform-owner-shell .platform-owner-finance-page
+.platform-owner-accounting-form input:focus {
+  outline: none;
+  border-color: #38bdf8 !important;
+  box-shadow: 0 0 0 3px rgb(56 189 248 / 12%) !important;
+}
+
+.platform-owner-shell .platform-owner-finance-page
+.platform-owner-accounting-form .platform-owner-accounting-save {
+  min-height: 44px;
+  white-space: nowrap;
+  align-self: end;
+}
+
+@media (max-width: 760px) {
+  .platform-owner-shell .platform-owner-finance-page
+  .platform-owner-accounting-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .platform-owner-shell .platform-owner-finance-page
+  .platform-owner-accounting-form .platform-owner-accounting-save {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 480px) {
+  .platform-owner-shell .platform-owner-finance-page
+  .platform-owner-accounting-form {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+  }
+
+  .platform-owner-shell .platform-owner-finance-page
+  .platform-owner-accounting-form .platform-owner-accounting-save {
+    grid-column: auto;
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+
+/* PesaPilot Accounting — softer navy palette */
+.platform-owner-shell .platform-owner-finance-page {
+  color: #A7B4C5;
+}
+
+.platform-owner-shell .platform-owner-finance-page h1,
+.platform-owner-shell .platform-owner-finance-page h2,
+.platform-owner-shell .platform-owner-finance-page h3,
+.platform-owner-shell .platform-owner-finance-page h4,
+.platform-owner-shell .platform-owner-finance-page .platform-owner-finance-panel-title {
+  color: #E2E8F0;
+}
+
+.platform-owner-shell .platform-owner-finance-page p,
+.platform-owner-shell .platform-owner-finance-page label,
+.platform-owner-shell .platform-owner-finance-page span,
+.platform-owner-shell .platform-owner-finance-page th {
+  color: #A7B4C5;
+}
+
+.platform-owner-shell .platform-owner-finance-page strong,
+.platform-owner-shell .platform-owner-finance-page .platform-owner-finance-value {
+  color: #67D5E8;
+}
+
+.platform-owner-shell .platform-owner-finance-page input,
+.platform-owner-shell .platform-owner-finance-page select {
+  color: #E2E8F0;
+}
+
+.platform-owner-shell .platform-owner-finance-page input::placeholder {
+  color: #8998AA;
+}
+
+.platform-owner-shell .platform-owner-finance-page td {
+  color: #B8C4D3;
+}
+
+
+/* Compact Platform Account Settings panel only */
+.platform-owner-shell .platform-owner-finance-page > section:first-of-type {
+  padding: 16px 18px !important;
+}
+
+.platform-owner-shell .platform-owner-finance-page > section:first-of-type
+.platform-owner-accounting-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px 12px;
+  margin-top: 12px;
+  padding: 12px;
+}
+
+.platform-owner-shell .platform-owner-finance-page > section:first-of-type
+.platform-owner-accounting-form label {
+  grid-column: 1;
+  margin: 0;
+  font-size: 0.78rem;
+}
+
+.platform-owner-shell .platform-owner-finance-page > section:first-of-type
+.platform-owner-accounting-form select {
+  grid-column: 1;
+  min-height: 38px;
+  padding-top: 7px;
+  padding-bottom: 7px;
+}
+
+.platform-owner-shell .platform-owner-finance-page > section:first-of-type
+.platform-owner-accounting-form button {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  min-height: 38px;
+  padding: 8px 14px;
+}
+
+.platform-owner-shell .platform-owner-finance-page > section:first-of-type
+.platform-owner-accounting-note {
+  margin-top: 10px;
+  font-size: 0.76rem;
+  line-height: 1.4;
+}
+
+@media (max-width: 520px) {
+  .platform-owner-shell .platform-owner-finance-page > section:first-of-type
+  .platform-owner-accounting-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .platform-owner-shell .platform-owner-finance-page > section:first-of-type
+  .platform-owner-accounting-form button {
+    grid-column: 1;
+    grid-row: auto;
+    width: 100%;
+  }
+}
+
+
+/* Correct compact layout: Platform Accounting Settings */
+.platform-owner-shell .platform-owner-finance-page
+.platform-owner-accounting-settings {
+  padding: 14px 18px !important;
+  gap: 10px !important;
+}
+
+.platform-owner-shell .platform-owner-finance-page
+.platform-owner-accounting-settings-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.platform-owner-shell .platform-owner-finance-page
+.platform-owner-accounting-settings-heading h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.platform-owner-shell .platform-owner-finance-page
+.platform-owner-accounting-settings-heading p {
+  margin: 2px 0 0;
+  font-size: 0.78rem;
+}
+
+.platform-owner-shell .platform-owner-finance-page
+.platform-owner-accounting-settings-icon {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+}
+
+.platform-owner-shell .platform-owner-finance-page
+.platform-owner-accounting-settings-body {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.5fr);
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.platform-owner-shell .platform-owner-finance-page
+.platform-owner-accounting-current {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  min-height: 58px;
+  justify-content: center;
+}
+
+.platform-owner-shell .platform-owner-finance-page
+.platform-owner-accounting-current strong {
+  font-size: 0.95rem;
+}
+
+.platform-owner-shell .platform-owner-finance-page
+.platform-owner-accounting-settings .platform-owner-accounting-form {
+  display: grid;
+  grid-template-columns: auto minmax(130px, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px;
+}
+
+.platform-owner-shell .platform-owner-finance-page
+.platform-owner-accounting-settings .platform-owner-accounting-form label {
+  margin: 0;
+  font-size: 0.78rem;
+}
+
+.platform-owner-shell .platform-owner-finance-page
+.platform-owner-accounting-settings .platform-owner-accounting-form select,
+.platform-owner-shell .platform-owner-finance-page
+.platform-owner-accounting-settings .platform-owner-accounting-form button {
+  min-height: 36px;
+  margin: 0;
+}
+
+.platform-owner-shell .platform-owner-finance-page
+.platform-owner-accounting-settings .platform-owner-accounting-note {
+  margin: 8px 0 0;
+  font-size: 0.74rem;
+  line-height: 1.35;
+}
+
+@media (max-width: 640px) {
+  .platform-owner-shell .platform-owner-finance-page
+  .platform-owner-accounting-settings-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .platform-owner-shell .platform-owner-finance-page
+  .platform-owner-accounting-settings .platform-owner-accounting-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+
+/* Compact financial statement filters */
+.platform-owner-shell .platform-owner-finance-page .platform-owner-accounting-filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px 12px;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-filter-field label {
+  margin: 0;
+  font-size: 0.76rem;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-filter-field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 9px;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-accounting-filters button {
+  min-height: 36px;
+  white-space: nowrap;
+  padding: 7px 12px;
+}
+
+@media (max-width: 640px) {
+  .platform-owner-shell .platform-owner-finance-page .platform-owner-accounting-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .platform-owner-shell .platform-owner-finance-page .platform-owner-accounting-filters button {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+}
+
+@media (max-width: 380px) {
+  .platform-owner-shell .platform-owner-finance-page .platform-owner-accounting-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+
+/* Compact Platform Financial Statement filters */
+.platform-owner-shell .platform-owner-finance-page .platform-owner-accounting-filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px 12px;
+}
+.platform-owner-shell .platform-owner-finance-page .platform-owner-filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.platform-owner-shell .platform-owner-finance-page .platform-owner-filter-field label {
+  margin: 0;
+  font-size: 0.76rem;
+}
+.platform-owner-shell .platform-owner-finance-page .platform-owner-filter-field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 9px;
+}
+.platform-owner-shell .platform-owner-finance-page .platform-owner-accounting-filters button {
+  min-height: 36px;
+  white-space: nowrap;
+  padding: 7px 12px;
+}
+@media (max-width: 640px) {
+  .platform-owner-shell .platform-owner-finance-page .platform-owner-accounting-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .platform-owner-shell .platform-owner-finance-page .platform-owner-accounting-filters button {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+}
+@media (max-width: 380px) {
+  .platform-owner-shell .platform-owner-finance-page .platform-owner-accounting-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Desktop-only: tighten Platform Accounting statement layout */
+@media (min-width: 761px) {
+  .platform-owner-shell .platform-owner-finance-page
+  .platform-owner-finance-grid.two-columns {
+    align-items: start !important;
+    gap: 18px !important;
+  }
+
+  .platform-owner-shell .platform-owner-finance-grid.two-columns
+  > .platform-owner-finance-panel {
+    height: auto !important;
+    align-self: start;
+  }
+
+  .platform-owner-shell .platform-owner-finance-page
+  .platform-owner-statement-panel {
+    align-content: start;
+    grid-auto-rows: min-content;
+    gap: 10px;
+  }
+
+  .platform-owner-shell .platform-owner-finance-page
+  .platform-owner-income-metric {
+    min-height: 88px;
+    padding: 12px 14px;
+  }
+}
+
+/* Trial Balance — refined desktop table */
+.platform-owner-shell .platform-owner-finance-page .platform-owner-trial-balance {
+  overflow: hidden;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-trial-balance-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-trial-balance-table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-trial-balance-table thead th {
+  padding: 13px 14px;
+  background: #0d192a;
+  color: #aebed2;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  border-bottom: 1px solid #344861;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-trial-balance-table tbody td {
+  padding: 13px 14px;
+  color: #B8C4D3;
+  white-space: nowrap;
+  border-bottom: 1px solid #29394f;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-trial-balance-table tbody tr:hover {
+  background: #14243a;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-trial-balance-table tbody td:first-child {
+  color: #8fa6bf;
+  width: 100px;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-trial-balance-table tbody td:nth-child(2) {
+  min-width: 220px;
+  white-space: normal;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-trial-balance-table th:nth-child(n+3),
+.platform-owner-shell .platform-owner-finance-page .platform-owner-trial-balance-table td:nth-child(n+3) {
+  text-align: right;
+}
+
+.platform-owner-shell .platform-owner-finance-page .platform-owner-trial-balance-table tfoot th {
+  padding: 14px;
+  background: #102a40;
+  color: #E2E8F0;
+  font-weight: 750;
+  white-space: nowrap;
+  border-top: 1px solid #23618a;
+}
+
+@media (max-width: 760px) {
+  .platform-owner-shell .platform-owner-finance-page .platform-owner-trial-balance-table thead th,
+  .platform-owner-shell .platform-owner-finance-page .platform-owner-trial-balance-table tbody td,
+  .platform-owner-shell .platform-owner-finance-page .platform-owner-trial-balance-table tfoot th {
+    padding: 10px;
+  }
+}
+
+/* Platform Accounting pagination controls */
+.platform-owner-shell .platform-owner-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 4px 2px;
+  color: #A7B4C5;
+  font-size: 0.85rem;
+}
+
+.platform-owner-shell .platform-owner-pagination > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.platform-owner-shell .platform-owner-pagination button {
+  min-width: 88px;
+  min-height: 38px;
+  padding: 8px 14px;
+  border: 1px solid #287da5;
+  border-radius: 8px;
+  background: #126184;
+  color: #ffffff;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.platform-owner-shell .platform-owner-pagination button:hover:not(:disabled) {
+  background: #1683ad;
+  border-color: #55c9e8;
+}
+
+.platform-owner-shell .platform-owner-pagination button:disabled {
+  background: #26364a;
+  border-color: #3a4b60;
+  color: #8291a5;
+  cursor: not-allowed;
+  opacity: 0.75;
+}
+
+.platform-owner-shell .platform-owner-pagination > div > span {
+  color: #E2E8F0;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+@media (max-width: 520px) {
+  .platform-owner-shell .platform-owner-pagination {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .platform-owner-shell .platform-owner-pagination > div {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+/* Funding & Investors tabs */
+.platform-owner-finance-page .funding-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 22px;
+  padding: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.55);
+}
+
+.platform-owner-finance-page .funding-tabs button {
+  flex: 1 1 180px;
+  min-height: 44px;
+  padding: 10px 18px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: #A7B4C5;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.platform-owner-finance-page .funding-tabs button:hover {
+  background: rgba(103, 213, 232, 0.09);
+  color: #E2E8F0;
+}
+
+.platform-owner-finance-page .funding-tabs button.active {
+  border-color: rgba(103, 213, 232, 0.35);
+  background: rgba(8, 145, 178, 0.2);
+  color: #67D5E8;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+

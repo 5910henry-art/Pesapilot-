@@ -1132,6 +1132,7 @@ def record_platform_investor_contribution(
     recorded_by,
     reference=None,
     notes=None,
+    exchange_rate=None,
 ):
     """Record investor capital received and its liability accounting entry."""
 
@@ -1185,12 +1186,14 @@ def record_platform_investor_contribution(
                     "debit_minor": amount_minor,
                     "credit_minor": 0,
                     "memo": "Investor capital received",
+                    "exchange_rate": exchange_rate,
                 },
                 {
                     "ledger_account_id": capital_ledger.id,
                     "debit_minor": 0,
                     "credit_minor": amount_minor,
                     "memo": "Investor capital liability recognized",
+                    "exchange_rate": exchange_rate,
                 },
             ],
         )

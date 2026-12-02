@@ -6,7 +6,6 @@ import {
   ClipboardList,
   BriefcaseBusiness,
   Wallet,
-  Users,
   Landmark,
   BookOpen,
   Menu,
@@ -26,9 +25,8 @@ const navigation = [
   { label: "Applications", icon: ClipboardList, path: "/platform-owner/applications" },
   { label: "Loan Portfolio", icon: BriefcaseBusiness, path: "/platform-owner/loans" },
   { label: "Collections", icon: Wallet, path: "/platform-owner/collections" },
-  { label: "Investors", icon: Users, path: "/platform-owner/investors" },
   { label: "User verification", icon: ShieldCheck, path: "/platform-owner/user-verification" },
-  { label: "Funding", icon: Landmark, path: "/platform-owner/funding" },
+  { label: "Funding & Investors", icon: Landmark, path: "/platform-owner/funding" },
   { label: "Accounting", icon: BookOpen, path: "/platform-owner/accounting" },
 ];
 

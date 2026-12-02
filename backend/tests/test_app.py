@@ -4705,6 +4705,200 @@ class PesaPilotTestCase(unittest.TestCase):
             [item["id"] for item in listed.json["accounts"]],
         )
 
+
+    def test_platform_owner_can_fund_account_from_all_supported_sources(self):
+        self.create_platform_accounting_setup()
+
+        db.session.add(PlatformAdmin(
+            user_id=self.user.id,
+            role="owner",
+            is_active=True,
+        ))
+
+        source_account = PlatformFinancialAccount(
+            name="Platform Transfer Source",
+            account_type="bank",
+            currency_code="KES",
+            is_active=True,
+        )
+        db.session.add(source_account)
+        db.session.flush()
+
+        source_ledger = PlatformLedgerAccount(
+            financial_account_id=source_account.id,
+            code=f"PL-SRC-{uuid4().hex[:12]}",
+            name="Platform Transfer Source",
+            account_class="asset",
+            normal_balance="debit",
+            currency_code="KES",
+            is_system=False,
+            is_active=True,
+        )
+        db.session.add(source_ledger)
+        db.session.commit()
+
+        destination = self.platform_cash_ledger
+        destination_id = destination.financial_account_id
+        amount = 10000
+
+        cases = (
+            ("owner_capital", "PL-OWNER-CAPITAL-KES", None),
+            ("other_income", "PL-OTHER-INCOME-KES", None),
+            ("transfer", None, source_ledger.id),
+        )
+
+        for funding_source, offset_code, expected_ledger_id in cases:
+            with self.subTest(source=funding_source):
+                payload = {
+                    "amount_minor": amount,
+                    "source": funding_source,
+                    "transaction_date": "2026-11-30T12:00:00+00:00",
+                    "reference": f"PL-TEST-{uuid4().hex[:12]}",
+                    "description": "Platform funding test",
+                }
+
+                if funding_source == "transfer":
+                    payload["source_account_id"] = str(source_account.id)
+
+                response = self.client.post(
+                    f"/api/v1/platform/owner/financial-accounts/{destination_id}/funding",
+                    headers=self.headers,
+                    json=payload,
+                )
+
+                self.assertEqual(response.status_code, 201, response.json)
+                self.assertTrue(response.json["success"])
+                self.assertEqual(response.json["status"], "posted")
+
+                entry = db.session.get(
+                    PlatformJournalEntry,
+                    UUID(response.json["journal_entry_id"]),
+                )
+                self.assertEqual(entry.status, "posted")
+
+                lines = PlatformJournalLine.query.filter_by(
+                    journal_entry_id=entry.id
+                ).all()
+                self.assertEqual(len(lines), 2)
+
+                debit_line = next(line for line in lines if line.debit_minor > 0)
+                credit_line = next(line for line in lines if line.credit_minor > 0)
+
+                self.assertEqual(debit_line.ledger_account_id, destination.id)
+                self.assertEqual(debit_line.debit_minor, amount)
+                self.assertEqual(debit_line.credit_minor, 0)
+                self.assertEqual(debit_line.functional_debit_minor, amount)
+
+                self.assertEqual(credit_line.credit_minor, amount)
+                self.assertEqual(credit_line.debit_minor, 0)
+                self.assertEqual(credit_line.functional_credit_minor, amount)
+
+                if offset_code:
+                    offset_ledger = PlatformLedgerAccount.query.filter_by(
+                        code=offset_code
+                    ).one()
+                    expected_ledger_id = offset_ledger.id
+                else:
+                    expected_ledger_id = expected_ledger_id
+
+                self.assertEqual(
+                    credit_line.ledger_account_id,
+                    expected_ledger_id,
+                )
+                self.assertEqual(
+                    sum(line.functional_debit_minor for line in lines),
+                    sum(line.functional_credit_minor for line in lines),
+                )
+
+                for line in lines:
+                    self.assertEqual(line.exchange_rate, Decimal("1"))
+
+
+    def test_platform_owner_funding_converts_foreign_currency_functional_amounts(self):
+        self.create_platform_accounting_setup()
+
+        db.session.add(PlatformAdmin(
+            user_id=self.user.id,
+            role="owner",
+            is_active=True,
+        ))
+
+        db.session.add(Currency(
+            code="USD",
+            name="US Dollar",
+            minor_unit=2,
+            is_active=True,
+        ))
+        db.session.flush()
+
+        account = PlatformFinancialAccount(
+            name="USD Funding Account",
+            account_type="bank",
+            currency_code="USD",
+            is_active=True,
+        )
+        db.session.add(account)
+        db.session.flush()
+
+        usd_ledger = PlatformLedgerAccount(
+            financial_account_id=account.id,
+            code=f"PL-USD-{uuid4().hex[:12]}",
+            name="USD Funding Account",
+            account_class="asset",
+            normal_balance="debit",
+            currency_code="USD",
+            is_system=False,
+            is_active=True,
+        )
+        db.session.add(usd_ledger)
+        db.session.commit()
+
+        response = self.client.post(
+            f"/api/v1/platform/owner/financial-accounts/{account.id}/funding",
+            headers=self.headers,
+            json={
+                "amount_minor": 12345,
+                "source": "owner_capital",
+                "exchange_rate": "150.25",
+                "transaction_date": "2026-11-30T12:00:00+00:00",
+                "reference": f"PL-USD-{uuid4().hex[:12]}",
+            },
+        )
+
+        self.assertEqual(response.status_code, 201, response.json)
+
+        entry = db.session.get(
+            PlatformJournalEntry,
+            UUID(response.json["journal_entry_id"]),
+        )
+        self.assertEqual(entry.status, "posted")
+
+        lines = PlatformJournalLine.query.filter_by(
+            journal_entry_id=entry.id
+        ).all()
+        self.assertEqual(len(lines), 2)
+
+        expected_functional_amount = 1854836
+
+        debit_line = next(line for line in lines if line.debit_minor > 0)
+        credit_line = next(line for line in lines if line.credit_minor > 0)
+
+        self.assertEqual(debit_line.ledger_account_id, usd_ledger.id)
+        self.assertEqual(debit_line.debit_minor, 12345)
+        self.assertEqual(debit_line.functional_debit_minor, expected_functional_amount)
+
+        self.assertEqual(credit_line.credit_minor, 12345)
+        self.assertEqual(credit_line.functional_credit_minor, expected_functional_amount)
+
+        for line in lines:
+            self.assertEqual(line.currency_code, "USD")
+            self.assertEqual(line.exchange_rate, Decimal("150.25"))
+
+        self.assertEqual(
+            sum(line.functional_debit_minor for line in lines),
+            sum(line.functional_credit_minor for line in lines),
+        )
+
     def test_platform_owner_cannot_create_account_with_invalid_type_or_currency(self):
         db.session.add(PlatformAdmin(
             user_id=self.user.id,
@@ -5761,6 +5955,89 @@ class PesaPilotTestCase(unittest.TestCase):
         self.assertGreaterEqual(
             report["funding_sources"]["pesapilot_capital"], 100000
         )
+
+    def test_platform_owner_can_view_posted_accounting_report(self):
+        self.create_platform_accounting_setup()
+
+        entry = create_platform_draft_entry(
+            created_by=self.user.id,
+            reference=f"PL-REPORT-{uuid4().hex[:12]}",
+            description="Accounting report test",
+            transaction_date=datetime.now(timezone.utc),
+            lines=[
+                {
+                    "ledger_account_id": str(self.platform_cash_ledger.id),
+                    "debit_minor": 75000,
+                    "credit_minor": 0,
+                },
+                {
+                    "ledger_account_id": str(self.platform_equity_ledger.id),
+                    "debit_minor": 0,
+                    "credit_minor": 75000,
+                },
+            ],
+        )
+        post_platform_entry(entry_id=entry.id, posted_by=self.user.id)
+
+        db.session.add(PlatformAdmin(
+            user_id=self.user.id,
+            role="owner",
+            is_active=True,
+        ))
+        db.session.commit()
+
+        response = self.client.get(
+            "/api/v1/platform/owner/reports/accounting",
+            headers=self.headers,
+        )
+
+        self.assertEqual(response.status_code, 200, response.json)
+        report = response.json
+        self.assertTrue(report["success"])
+        self.assertEqual(report["functional_currency_code"], "KES")
+        self.assertTrue(report["trial_balance"]["balanced"])
+        self.assertEqual(
+            report["trial_balance"]["functional_debit_minor"],
+            report["trial_balance"]["functional_credit_minor"],
+        )
+
+        cash = next(
+            item for item in report["trial_balance"]["accounts"]
+            if item["ledger_account_id"] == str(self.platform_cash_ledger.id)
+        )
+        self.assertEqual(cash["debit_minor"], 75000)
+        self.assertEqual(cash["balance_minor"], 75000)
+
+    def test_platform_accounting_report_rejects_invalid_filters(self):
+        db.session.add(PlatformAdmin(
+            user_id=self.user.id,
+            role="owner",
+            is_active=True,
+        ))
+        db.session.commit()
+
+        invalid_queries = [
+            "?start_date=invalid",
+            "?start_date=2026-12-10&end_date=2026-12-01",
+            "?currency_code=US1",
+        ]
+
+        for query in invalid_queries:
+            response = self.client.get(
+                f"/api/v1/platform/owner/reports/accounting{query}",
+                headers=self.headers,
+            )
+            self.assertEqual(response.status_code, 400, response.json)
+            self.assertFalse(response.json["success"])
+
+    def test_customer_cannot_access_platform_accounting_report(self):
+        response = self.client.get(
+            "/api/v1/platform/owner/reports/accounting",
+            headers=self.headers,
+        )
+
+        self.assertEqual(response.status_code, 403, response.json)
+        self.assertFalse(response.json["success"])
 
     def test_customer_cannot_access_platform_portfolio_report(self):
         response = self.client.get(

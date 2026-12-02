@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { platformOwnerApi } from "../api/client";
 import { useToast } from "../context/ToastContext";
+import PlatformOwnerInvestors from "./PlatformOwnerInvestors";
 
 const ZERO_DECIMAL = new Set([
   "JPY", "UGX", "RWF", "BIF", "DJF", "GNF", "KMF", "XAF", "XOF",
@@ -58,12 +59,28 @@ function accountTypeLabel(type) {
 }
 
 export default function PlatformOwnerFunding() {
+  const [activeTab, setActiveTab] = useState("funding");
   const [report, setReport] = useState(null);
   const [investors, setInvestors] = useState([]);
   const [accounts, setAccounts] = useState([]);
   const [accountCurrencies, setAccountCurrencies] = useState([]);
+  const [functionalCurrency, setFunctionalCurrency] = useState("");
   const [loading, setLoading] = useState(true);
   const [savingAccount, setSavingAccount] = useState(false);
+  const [fundingAccount, setFundingAccount] = useState(null);
+  const [savingFunding, setSavingFunding] = useState(false);
+  const [fundingValidation, setFundingValidation] = useState("");
+  const [fundingForm, setFundingForm] = useState({
+    source: "owner_capital",
+    amount: "",
+    transaction_date: new Date().toISOString().slice(0, 16),
+    reference: "",
+    description: "",
+    investor_id: "",
+    source_account_id: "",
+    exchange_rate: "",
+  });
+
   const { showToast } = useToast();
   const [accountValidation, setAccountValidation] = useState("");
   const [investorSearch, setInvestorSearch] = useState("");
@@ -78,15 +95,17 @@ export default function PlatformOwnerFunding() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [portfolio, investorResponse, accountResponse] = await Promise.all([
+      const [portfolio, investorResponse, accountResponse, accountingSettings] = await Promise.all([
         platformOwnerApi.getPortfolioReport(),
         platformOwnerApi.listInvestors({ page: 1, per_page: 100 }),
         platformOwnerApi.listFinancialAccounts(),
+        platformOwnerApi.getAccountingSettings(),
       ]);
       setReport(portfolio);
       setInvestors(investorResponse.investors || []);
       setAccounts(accountResponse.accounts || []);
       setAccountCurrencies(accountResponse.currencies || []);
+      setFunctionalCurrency(accountingSettings.functional_currency?.code || "");
     } catch (err) {
       showToast(err.message || "Could not load funding information.", { type: "error" });
     } finally {
@@ -133,6 +152,107 @@ export default function PlatformOwnerFunding() {
       showToast(err.message || "Could not create the platform account.", { type: "error" });
     } finally {
       setSavingAccount(false);
+    }
+  };
+
+  const handleFundingChange = (event) => {
+    const { name, value } = event.target;
+    setFundingForm((current) => ({ ...current, [name]: value }));
+  };
+
+  const handleFundAccount = async (event) => {
+    event.preventDefault();
+    setFundingValidation("");
+
+    const account = fundingAccount;
+    const currency = accountCurrencies.find(
+      (item) => item.code === account?.currency_code
+    );
+    const amount = Number(fundingForm.amount);
+
+    if (!account || !Number.isFinite(amount) || amount <= 0 || !currency) {
+      setFundingValidation("Enter a valid amount for this account.");
+      return;
+    }
+
+    if (fundingForm.source === "investor" && !fundingForm.investor_id) {
+      setFundingValidation("Select the investor providing this capital.");
+      return;
+    }
+
+    if (fundingForm.source === "transfer" && !fundingForm.source_account_id) {
+      setFundingValidation("Select the account transferring the funds.");
+      return;
+    }
+
+    const amountMinor = Math.round(amount * (10 ** Number(currency.minor_unit ?? 2)));
+    const transactionDate = new Date(fundingForm.transaction_date);
+
+    if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0 || Number.isNaN(transactionDate.getTime())) {
+      setFundingValidation("Check the amount and transaction date.");
+      return;
+    }
+
+    const common = {
+      financial_account_id: account.id,
+      amount_minor: amountMinor,
+      currency_code: account.currency_code,
+      reference: fundingForm.reference.trim() || null,
+    };
+
+    setSavingFunding(true);
+    try {
+      let response;
+
+      if (fundingForm.source === "investor") {
+        response = await platformOwnerApi.recordContribution(
+          fundingForm.investor_id,
+          {
+            ...common,
+            contribution_date: transactionDate.toISOString(),
+            notes: fundingForm.description.trim() || null,
+            ...(fundingForm.exchange_rate
+              ? { exchange_rate: fundingForm.exchange_rate }
+              : {}),
+          }
+        );
+      } else {
+        const payload = {
+          amount_minor: amountMinor,
+          source: fundingForm.source,
+          transaction_date: transactionDate.toISOString(),
+          reference: common.reference,
+          description: fundingForm.description.trim() || null,
+        };
+
+        if (fundingForm.source === "transfer") {
+          payload.source_account_id = fundingForm.source_account_id;
+        }
+
+        if (fundingForm.exchange_rate.trim()) {
+          payload.exchange_rate = fundingForm.exchange_rate.trim();
+        }
+
+        response = await platformOwnerApi.fundFinancialAccount(account.id, payload);
+      }
+
+      showToast(response.message || "Account funding recorded successfully.", { type: "success" });
+      setFundingAccount(null);
+      setFundingForm({
+        source: "owner_capital",
+        amount: "",
+        transaction_date: new Date().toISOString().slice(0, 16),
+        reference: "",
+        description: "",
+        investor_id: "",
+        source_account_id: "",
+        exchange_rate: "",
+      });
+      await load();
+    } catch (err) {
+      setFundingValidation(err.message || "Could not record account funding.");
+    } finally {
+      setSavingFunding(false);
     }
   };
 
@@ -206,7 +326,16 @@ export default function PlatformOwnerFunding() {
       </header>
 
 
-      {loading ? (
+      <div className="funding-tabs" role="tablist" aria-label="Funding and investors">
+        <button type="button" role="tab" aria-selected={activeTab === "funding"}
+          className={activeTab === "funding" ? "active" : ""}
+          onClick={() => setActiveTab("funding")}>Funding Overview</button>
+        <button type="button" role="tab" aria-selected={activeTab === "investors"}
+          className={activeTab === "investors" ? "active" : ""}
+          onClick={() => setActiveTab("investors")}>Investor Management</button>
+      </div>
+
+      {activeTab === "investors" ? <PlatformOwnerInvestors /> : loading ? (
         <div className="platform-owner-finance-panel funding-loading">
           <RefreshCw size={20} className="animate-spin" />
           <span>Loading funding information...</span>
@@ -402,6 +531,14 @@ export default function PlatformOwnerFunding() {
                       <span>Reference</span>
                       <strong>{account.display_reference || "Not provided"}</strong>
                     </div>
+                    <button
+                      type="button"
+                      className="button button-primary"
+                      onClick={() => setFundingAccount(account)}
+                    >
+                      <ArrowDownToLine size={16} />
+                      Fund Account
+                    </button>
                   </article>
                 ))}
               </div>
@@ -571,6 +708,203 @@ export default function PlatformOwnerFunding() {
               </div>
             )}
           </section>
+
+          {fundingAccount && (
+            <div
+              className="platform-owner-modal-backdrop"
+              onMouseDown={(event) => {
+                if (event.target === event.currentTarget && !savingFunding) {
+                  setFundingAccount(null);
+                  setFundingValidation("");
+                }
+              }}
+            >
+              <section
+                className="platform-owner-modal"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="fund-account-title"
+                onMouseDown={(event) => event.stopPropagation()}
+              >
+                <div className="platform-owner-modal-header">
+                  <div>
+                    <h2 id="fund-account-title">Fund {fundingAccount.name}</h2>
+                    <p>
+                      Record money received into this {fundingAccount.currency_code} account.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="platform-owner-icon-button"
+                    onClick={() => {
+                      if (!savingFunding) {
+                        setFundingAccount(null);
+                        setFundingValidation("");
+                      }
+                    }}
+                    aria-label="Close funding form"
+                    disabled={savingFunding}
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+
+                <form className="platform-owner-form" onSubmit={handleFundAccount}>
+                  <label>
+                    Funding source
+                    <select
+                      name="source"
+                      value={fundingForm.source}
+                      onChange={handleFundingChange}
+                      required
+                    >
+                      <option value="owner_capital">Owner's Capital</option>
+                      <option value="investor">External Investor</option>
+                      <option value="other_income">Other Income</option>
+                      <option value="transfer">Transfer from another platform account</option>
+                    </select>
+                  </label>
+
+                  {fundingForm.source === "investor" && (
+                    <label>
+                      Investor
+                      <select
+                        name="investor_id"
+                        value={fundingForm.investor_id}
+                        onChange={handleFundingChange}
+                        required
+                      >
+                        <option value="">Select investor</option>
+                        {investors.filter((investor) => investor.is_active).map((investor) => (
+                          <option key={investor.id} value={investor.id}>
+                            {investor.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+
+                  {fundingForm.source === "transfer" && (
+                    <label>
+                      Transfer from
+                      <select
+                        name="source_account_id"
+                        value={fundingForm.source_account_id}
+                        onChange={handleFundingChange}
+                        required
+                      >
+                        <option value="">Select source account</option>
+                        {accounts.filter((account) =>
+                          account.is_active !== false &&
+                          account.id !== fundingAccount.id &&
+                          account.currency_code === fundingAccount.currency_code
+                        ).map((account) => (
+                          <option key={account.id} value={account.id}>
+                            {account.name} ({account.currency_code})
+                          </option>
+                        ))}
+                      </select>
+                      <small>Only other active accounts in the same currency are available.</small>
+                    </label>
+                  )}
+
+                  <label>
+                    Amount ({fundingAccount.currency_code})
+                    <input
+                      type="number"
+                      name="amount"
+                      value={fundingForm.amount}
+                      onChange={handleFundingChange}
+                      min="0.01"
+                      step="any"
+                      required
+                    />
+                  </label>
+
+                  {functionalCurrency &&
+                    fundingAccount.currency_code !== functionalCurrency && (
+                      <label>
+                        Exchange rate ({functionalCurrency} per 1 {fundingAccount.currency_code})
+                        <input
+                          type="number"
+                          name="exchange_rate"
+                          value={fundingForm.exchange_rate}
+                          onChange={handleFundingChange}
+                          min="0.000000000001"
+                          step="any"
+                          placeholder="Enter applicable exchange rate"
+                          required
+                        />
+                        <small>Required because this account uses a different currency from the platform's functional currency.</small>
+                      </label>
+                    )}
+
+                  <label>
+                    Transaction date and time
+                    <input
+                      type="datetime-local"
+                      name="transaction_date"
+                      value={fundingForm.transaction_date}
+                      onChange={handleFundingChange}
+                      required
+                    />
+                  </label>
+
+                  <label>
+                    Reference <small>Optional</small>
+                    <input
+                      name="reference"
+                      value={fundingForm.reference}
+                      onChange={handleFundingChange}
+                      maxLength={120}
+                      placeholder="Receipt, deposit or transfer reference"
+                    />
+                  </label>
+
+                  <label>
+                    Description / Notes <small>Optional</small>
+                    <textarea
+                      name="description"
+                      value={fundingForm.description}
+                      onChange={handleFundingChange}
+                      rows="3"
+                      maxLength={2000}
+                      placeholder="Add details about this transaction"
+                    />
+                  </label>
+
+                  {fundingValidation && (
+                    <div className="platform-owner-notice error" role="alert">
+                      {fundingValidation}
+                    </div>
+                  )}
+
+                  <div className="platform-owner-modal-actions">
+                    <button
+                      type="button"
+                      className="platform-owner-button secondary"
+                      onClick={() => {
+                        if (!savingFunding) {
+                          setFundingAccount(null);
+                          setFundingValidation("");
+                        }
+                      }}
+                      disabled={savingFunding}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      className="platform-owner-button primary"
+                      disabled={savingFunding}
+                    >
+                      {savingFunding ? "Recording..." : "Record funding"}
+                    </button>
+                  </div>
+                </form>
+              </section>
+            </div>
+          )}
 
           <p className="funding-footnote">
             Investor capital figures are based on posted contributions and withdrawals
