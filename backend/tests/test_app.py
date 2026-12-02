@@ -4334,6 +4334,121 @@ class PesaPilotTestCase(unittest.TestCase):
             "collections": 1,
         })
 
+    def test_platform_owner_can_mark_only_selected_page_notifications_read(self):
+        db.session.add(PlatformAdmin(
+            user_id=self.user.id,
+            role="owner",
+            is_active=True,
+        ))
+
+        app_key = f"read-app-{uuid4().hex}"
+        repayment_key = f"read-repayment-{uuid4().hex}"
+        unrelated_key = f"read-unrelated-{uuid4().hex}"
+
+        notifications = [
+            Notification(
+                user_id=self.user.id,
+                category="loan_application_updates",
+                title="New application",
+                body="Application awaiting review.",
+                target_url="/platform-owner/applications",
+                dedupe_key=app_key,
+                is_read=False,
+            ),
+            Notification(
+                user_id=self.user.id,
+                category="loan_repayments",
+                title="Repayment reported",
+                body="Repayment awaiting confirmation.",
+                target_url="/platform-owner/collections",
+                dedupe_key=repayment_key,
+                is_read=False,
+            ),
+            Notification(
+                user_id=self.user.id,
+                category="loan_application_updates",
+                title="Unrelated notification",
+                body="Belongs to another page.",
+                target_url="/platform-owner/loans",
+                dedupe_key=unrelated_key,
+                is_read=False,
+            ),
+        ]
+        db.session.add_all(notifications)
+        db.session.commit()
+
+        applications_response = self.client.post(
+            "/api/v1/platform/owner/notifications/read-page",
+            json={"page": "applications"},
+            headers=self.headers,
+        )
+
+        self.assertEqual(
+            applications_response.status_code, 200,
+            applications_response.json,
+        )
+        self.assertTrue(applications_response.json["success"])
+        self.assertTrue(
+            db.session.query(Notification).filter_by(
+                dedupe_key=app_key
+            ).one().is_read
+        )
+        self.assertFalse(
+            db.session.query(Notification).filter_by(
+                dedupe_key=repayment_key
+            ).one().is_read
+        )
+        self.assertFalse(
+            db.session.query(Notification).filter_by(
+                dedupe_key=unrelated_key
+            ).one().is_read
+        )
+
+        collections_response = self.client.post(
+            "/api/v1/platform/owner/notifications/read-page",
+            json={"page": "collections"},
+            headers=self.headers,
+        )
+
+        self.assertEqual(
+            collections_response.status_code, 200,
+            collections_response.json,
+        )
+        self.assertTrue(collections_response.json["success"])
+        self.assertTrue(
+            db.session.query(Notification).filter_by(
+                dedupe_key=repayment_key
+            ).one().is_read
+        )
+        self.assertFalse(
+            db.session.query(Notification).filter_by(
+                dedupe_key=unrelated_key
+            ).one().is_read
+        )
+
+        invalid_response = self.client.post(
+            "/api/v1/platform/owner/notifications/read-page",
+            json={"page": "loans"},
+            headers=self.headers,
+        )
+        self.assertEqual(invalid_response.status_code, 400)
+
+    def test_platform_owner_mark_page_notifications_read_requires_owner_access(self):
+        response = self.client.post(
+            "/api/v1/platform/owner/notifications/read-page",
+            json={"page": "applications"},
+            headers=self.headers,
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(response.json["success"])
+
+        unauthenticated_response = self.client.post(
+            "/api/v1/platform/owner/notifications/read-page",
+            json={"page": "applications"},
+        )
+        self.assertEqual(unauthenticated_response.status_code, 401)
+
     def test_platform_owner_notification_counts_require_owner_access(self):
         response = self.client.get(
             "/api/v1/platform/owner/notification-counts",

@@ -200,6 +200,65 @@ def _notify_platform_owners(
         )
 
 
+@platform_bp.post("/owner/notifications/read-page")
+@platform_owner_required()
+def mark_owner_page_notifications_read():
+    """Mark only the current owner's notifications for one page as read."""
+    page_categories = {
+        "applications": (
+            "loan_application_updates",
+            "/platform-owner/applications",
+        ),
+        "collections": (
+            "loan_repayments",
+            "/platform-owner/collections",
+        ),
+    }
+
+    data = request.get_json(silent=True) or {}
+    page = data.get("page")
+    target = page_categories.get(page)
+
+    if target is None:
+        return jsonify({
+            "success": False,
+            "message": "Invalid notification page.",
+        }), 400
+
+    try:
+        owner_id = UUID(str(get_jwt_identity()))
+        category, target_url = target
+        updated = (
+            db.session.query(Notification)
+            .filter(
+                Notification.user_id == owner_id,
+                Notification.category == category,
+                Notification.target_url == target_url,
+                Notification.is_read.is_(False),
+            )
+            .update(
+                {
+                    "is_read": True,
+                    "read_at": datetime.now(timezone.utc),
+                },
+                synchronize_session=False,
+            )
+        )
+        db.session.commit()
+
+        return jsonify({"success": True, "updated": updated}), 200
+
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception(
+            "Platform-owner page notifications could not be marked as read"
+        )
+        return jsonify({
+            "success": False,
+            "message": "Notifications could not be marked as read.",
+        }), 500
+
+
 @platform_bp.get("/owner/notification-counts")
 @platform_owner_required()
 def owner_notification_counts():

@@ -68,6 +68,26 @@ export default function PlatformOwnerLayout() {
     };
   }, []);
 
+  async function handleNavigationClick(badgeKey) {
+    setMenuOpen(false);
+
+    if (!badgeKey) return;
+
+    try {
+      await platformOwnerApi.markPageNotificationsRead(badgeKey);
+      const response = await platformOwnerApi.getNotificationCounts();
+
+      if (response?.success) {
+        setNotificationCounts({
+          applications: Number(response.counts?.applications || 0),
+          collections: Number(response.counts?.collections || 0),
+        });
+      }
+    } catch {
+      // Keep existing counts if marking notifications read fails.
+    }
+  }
+
   const fullName = [profile?.first_name, profile?.last_name]
     .filter(Boolean)
     .join(" ") || user?.email || "Platform owner";
@@ -151,7 +171,7 @@ export default function PlatformOwnerLayout() {
               className={({ isActive }) =>
                 `nav-link ${isActive ? "active" : ""}`
               }
-              onClick={() => setMenuOpen(false)}
+              onClick={() => handleNavigationClick(badgeKey)}
               title={label}
             >
               <Icon size={19} strokeWidth={1.8} />

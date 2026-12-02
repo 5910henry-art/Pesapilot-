@@ -790,6 +790,13 @@ export const platformOwnerApi = {
     return apiRequest("/platform/owner/notification-counts");
   },
 
+  markPageNotificationsRead(page) {
+    return apiRequest("/platform/owner/notifications/read-page", {
+      method: "POST",
+      body: JSON.stringify({ page }),
+    });
+  },
+
   listUsers(options = {}) {
     const params = new URLSearchParams();
     for (const key of ["search", "page", "per_page"]) {
