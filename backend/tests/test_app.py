@@ -7121,6 +7121,19 @@ class PesaPilotTestCase(unittest.TestCase):
         )
         db.session.refresh(loan)
         self.assertEqual(payment.recorded_by, self.user.id)
+
+        report_audit = AuditLog.query.filter_by(
+            user_id=self.user.id,
+            action="platform_loan_repayment_reported",
+            resource_type="platform_loan_payment",
+            resource_id=str(payment.id),
+        ).one()
+        self.assertEqual(report_audit.details["loan_id"], str(loan.id))
+        self.assertEqual(report_audit.details["amount_minor"], 1000)
+        self.assertEqual(report_audit.details["status"], "pending")
+        self.assertNotIn("notes", report_audit.details)
+        self.assertNotIn("reference", report_audit.details)
+
         self.assertIsNone(payment.financial_account_id)
         self.assertIsNone(payment.journal_entry_id)
         self.assertEqual(loan.outstanding_principal_minor, original_outstanding)
@@ -7236,6 +7249,16 @@ class PesaPilotTestCase(unittest.TestCase):
         db.session.refresh(loan)
 
         self.assertEqual(payment.status, "rejected")
+
+        rejection_audit = AuditLog.query.filter_by(
+            user_id=self.user.id,
+            action="platform_loan_repayment_rejected",
+            resource_type="platform_loan_payment",
+            resource_id=str(payment.id),
+        ).one()
+        self.assertEqual(rejection_audit.details["status"], "rejected")
+        self.assertNotIn("rejection_reason", rejection_audit.details)
+
         self.assertEqual(payment.rejected_by, self.user.id)
         self.assertIsNotNone(payment.rejected_at)
         self.assertEqual(
@@ -7325,6 +7348,20 @@ class PesaPilotTestCase(unittest.TestCase):
 
         db.session.refresh(payment)
         self.assertEqual(payment.status, "confirmed")
+
+        confirmation_audit = AuditLog.query.filter_by(
+            user_id=self.user.id,
+            action="platform_loan_repayment_confirmed",
+            resource_type="platform_loan_payment",
+            resource_id=str(payment.id),
+        ).one()
+        self.assertEqual(
+            confirmation_audit.details["status"], "confirmed"
+        )
+        self.assertEqual(
+            confirmation_audit.details["amount_minor"], 1000
+        )
+
         self.assertIsNotNone(payment.journal_entry_id)
 
         journal = db.session.get(
@@ -7404,6 +7441,18 @@ class PesaPilotTestCase(unittest.TestCase):
         db.session.refresh(installment)
 
         self.assertEqual(payment.status, "reversed")
+
+        reversal_audit = AuditLog.query.filter_by(
+            user_id=self.user.id,
+            action="platform_loan_repayment_reversed",
+            resource_type="platform_loan_payment",
+            resource_id=str(payment.id),
+        ).one()
+        self.assertEqual(reversal_audit.details["status"], "reversed")
+        self.assertTrue(
+            reversal_audit.details["reversal_journal_entry_id"]
+        )
+
         self.assertEqual(installment.paid_minor, original_paid)
         self.assertEqual(
             loan.outstanding_principal_minor,

@@ -3042,6 +3042,20 @@ def confirm_owner_platform_loan_payment(payment_id):
                 "message": "Platform loan payment not found.",
             }), 404
 
+        db.session.add(AuditLog(
+            user_id=owner_id,
+            action="platform_loan_repayment_confirmed",
+            resource_type="platform_loan_payment",
+            resource_id=str(payment.id),
+            details={
+                "loan_id": str(payment.loan_id),
+                "amount_minor": payment.amount_minor,
+                "currency_code": payment.currency_code,
+                "principal_minor": payment.principal_minor,
+                "interest_minor": payment.interest_minor,
+                "status": payment.status,
+            },
+        ))
         db.session.commit()
 
         return jsonify({
@@ -3142,6 +3156,18 @@ def reject_owner_platform_loan_payment(payment_id):
                 "message": "Platform loan payment not found.",
             }), 404
 
+        db.session.add(AuditLog(
+            user_id=owner_id,
+            action="platform_loan_repayment_rejected",
+            resource_type="platform_loan_payment",
+            resource_id=str(payment.id),
+            details={
+                "loan_id": str(payment.loan_id),
+                "amount_minor": payment.amount_minor,
+                "currency_code": payment.currency_code,
+                "status": payment.status,
+            },
+        ))
         db.session.commit()
 
         return jsonify({
@@ -3264,6 +3290,19 @@ def reverse_owner_platform_loan_payment(payment_id):
             payment_uuid,
         )
 
+        db.session.add(AuditLog(
+            user_id=owner_id,
+            action="platform_loan_repayment_reversed",
+            resource_type="platform_loan_payment",
+            resource_id=str(payment.id),
+            details={
+                "loan_id": str(payment.loan_id),
+                "amount_minor": payment.amount_minor,
+                "currency_code": payment.currency_code,
+                "status": payment.status,
+                "reversal_journal_entry_id": str(reversal.id),
+            },
+        ))
         db.session.commit()
 
         return jsonify({
@@ -4049,6 +4088,21 @@ def submit_platform_loan_repayment(loan_id):
                 "success": False,
                 "message": "Platform loan not found.",
             }), 404
+
+        db.session.add(AuditLog(
+            workspace_id=loan_workspace.id,
+            user_id=customer_id,
+            action="platform_loan_repayment_reported",
+            resource_type="platform_loan_payment",
+            resource_id=str(payment.id),
+            details={
+                "loan_id": str(payment.loan_id),
+                "amount_minor": payment.amount_minor,
+                "currency_code": payment.currency_code,
+                "payment_method": payment.payment_method,
+                "status": payment.status,
+            },
+        ))
 
         _notify_platform_owners(
             category="loan_repayments",
