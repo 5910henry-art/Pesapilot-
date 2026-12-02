@@ -4257,6 +4257,98 @@ class PesaPilotTestCase(unittest.TestCase):
         self.assertTrue(response.json["success"])
         self.assertEqual(response.json["role"], "owner")
 
+    def test_platform_owner_notification_counts_only_include_own_unread_page_notifications(self):
+        db.session.add(PlatformAdmin(
+            user_id=self.user.id,
+            role="owner",
+            is_active=True,
+        ))
+
+        other_user = User(
+            email=f"{uuid4().hex}@example.invalid",
+            password_hash="test-password-hash",
+            is_active=True,
+        )
+        db.session.add(other_user)
+        db.session.flush()
+
+        notifications = [
+            Notification(
+                user_id=self.user.id,
+                category="loan_application_updates",
+                title="New application",
+                body="Application awaiting review.",
+                target_url="/platform-owner/applications",
+                dedupe_key=f"test-app-{uuid4().hex}",
+                is_read=False,
+            ),
+            Notification(
+                user_id=self.user.id,
+                category="loan_repayments",
+                title="Repayment reported",
+                body="Repayment awaiting confirmation.",
+                target_url="/platform-owner/collections",
+                dedupe_key=f"test-repayment-{uuid4().hex}",
+                is_read=False,
+            ),
+            Notification(
+                user_id=self.user.id,
+                category="loan_application_updates",
+                title="Read application",
+                body="This notification has been read.",
+                target_url="/platform-owner/applications",
+                dedupe_key=f"test-read-{uuid4().hex}",
+                is_read=True,
+            ),
+            Notification(
+                user_id=self.user.id,
+                category="loan_application_updates",
+                title="Different page",
+                body="This belongs to another page.",
+                target_url="/platform-owner/loans",
+                dedupe_key=f"test-other-page-{uuid4().hex}",
+                is_read=False,
+            ),
+            Notification(
+                user_id=other_user.id,
+                category="loan_application_updates",
+                title="Another user's application",
+                body="Must not be counted for this owner.",
+                target_url="/platform-owner/applications",
+                dedupe_key=f"test-other-user-{uuid4().hex}",
+                is_read=False,
+            ),
+        ]
+        db.session.add_all(notifications)
+        db.session.commit()
+
+        response = self.client.get(
+            "/api/v1/platform/owner/notification-counts",
+            headers=self.headers,
+        )
+
+        self.assertEqual(response.status_code, 200, response.json)
+        self.assertTrue(response.json["success"])
+        self.assertEqual(response.json["counts"], {
+            "applications": 1,
+            "collections": 1,
+        })
+
+    def test_platform_owner_notification_counts_require_owner_access(self):
+        response = self.client.get(
+            "/api/v1/platform/owner/notification-counts",
+            headers=self.headers,
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(response.json["success"])
+
+        unauthenticated_response = self.client.get(
+            "/api/v1/platform/owner/notification-counts",
+        )
+
+        self.assertEqual(unauthenticated_response.status_code, 401)
+
     def test_platform_owner_endpoint_requires_authentication(self):
         response = self.client.get(
             "/api/v1/platform/owner/access",

@@ -44,6 +44,8 @@ from app.models.core import (
     Currency, User, AuditLog, utc_now, Workspace, WorkspaceMember, FinancialAccount
 )
 from app.services.notifications import create_notification
+from app.models.platform_access import PlatformAdmin
+from app.models.notifications import Notification
 from app.services.platform_lending import (
     PlatformLendingValidationError,
     create_platform_loan_from_application,
@@ -165,6 +167,81 @@ def check_owner_access():
         "role": "owner",
     }), 200
 
+
+
+def _notify_platform_owners(
+    *,
+    category,
+    title,
+    body,
+    target_url,
+    dedupe_key,
+):
+    """Create an in-app notification for every active platform owner."""
+    owner_ids = (
+        db.session.query(PlatformAdmin.user_id)
+        .join(User, User.id == PlatformAdmin.user_id)
+        .filter(
+            PlatformAdmin.role == "owner",
+            PlatformAdmin.is_active.is_(True),
+            User.is_active.is_(True),
+        )
+        .all()
+    )
+
+    for (owner_id,) in owner_ids:
+        create_notification(
+            user_id=owner_id,
+            category=category,
+            title=title,
+            body=body,
+            target_url=target_url,
+            dedupe_key=f"{dedupe_key}:{owner_id}",
+        )
+
+
+@platform_bp.get("/owner/notification-counts")
+@platform_owner_required()
+def owner_notification_counts():
+    """Return unread notification counts for platform-owner sidebar pages."""
+    try:
+        owner_id = UUID(str(get_jwt_identity()))
+
+        def unread_count(category, target_url):
+            return (
+                db.session.query(func.count(Notification.id))
+                .filter(
+                    Notification.user_id == owner_id,
+                    Notification.category == category,
+                    Notification.target_url == target_url,
+                    Notification.is_read.is_(False),
+                )
+                .scalar()
+                or 0
+            )
+
+        return jsonify({
+            "success": True,
+            "counts": {
+                "applications": unread_count(
+                    "loan_application_updates",
+                    "/platform-owner/applications",
+                ),
+                "collections": unread_count(
+                    "loan_repayments",
+                    "/platform-owner/collections",
+                ),
+            },
+        }), 200
+
+    except Exception:
+        current_app.logger.exception(
+            "Platform-owner notification counts could not be loaded"
+        )
+        return jsonify({
+            "success": False,
+            "message": "Notification counts could not be loaded.",
+        }), 500
 
 
 @platform_bp.get("/owner/users")
@@ -3874,6 +3951,14 @@ def submit_platform_loan_repayment(loan_id):
                 "message": "Platform loan not found.",
             }), 404
 
+        _notify_platform_owners(
+            category="loan_repayments",
+            title="Repayment awaiting confirmation",
+            body="A customer has reported a loan repayment awaiting confirmation.",
+            target_url="/platform-owner/collections",
+            dedupe_key=f"platform-repayment:{payment.id}",
+        )
+
         db.session.commit()
 
         return jsonify({
@@ -5507,6 +5592,15 @@ def submit_platform_application():
             ],
         )
         db.session.add(assessment)
+
+        _notify_platform_owners(
+            category="loan_application_updates",
+            title="New loan application",
+            body="A new loan application is awaiting review.",
+            target_url="/platform-owner/applications",
+            dedupe_key=f"platform-application:{application.id}",
+        )
+
         db.session.commit()
 
         return jsonify({

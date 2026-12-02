@@ -786,6 +786,10 @@ export const platformOwnerApi = {
     return apiRequest("/platform/owner/access");
   },
 
+  getNotificationCounts() {
+    return apiRequest("/platform/owner/notification-counts");
+  },
+
   listUsers(options = {}) {
     const params = new URLSearchParams();
     for (const key of ["search", "page", "per_page"]) {

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -17,14 +17,15 @@ import {
   CircleUserRound,
 } from "lucide-react";
 import { useAuth } from "../context/useAuth";
+import { platformOwnerApi } from "../api/client";
 import SessionExpiryGuard from "../components/SessionExpiryGuard";
 
 const navigation = [
   { label: "Overview", icon: LayoutDashboard, path: "/platform-owner", end: true },
   { label: "Loan Products", icon: Package, path: "/platform-owner/products" },
-  { label: "Applications", icon: ClipboardList, path: "/platform-owner/applications" },
+  { label: "Applications", icon: ClipboardList, path: "/platform-owner/applications", badgeKey: "applications" },
   { label: "Loan Portfolio", icon: BriefcaseBusiness, path: "/platform-owner/loans" },
-  { label: "Collections", icon: Wallet, path: "/platform-owner/collections" },
+  { label: "Collections", icon: Wallet, path: "/platform-owner/collections", badgeKey: "collections" },
   { label: "User verification", icon: ShieldCheck, path: "/platform-owner/user-verification" },
   { label: "Funding & Investors", icon: Landmark, path: "/platform-owner/funding" },
   { label: "Accounting", icon: BookOpen, path: "/platform-owner/accounting" },
@@ -34,8 +35,38 @@ export default function PlatformOwnerLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [notificationCounts, setNotificationCounts] = useState({
+    applications: 0,
+    collections: 0,
+  });
   const { user, profile, logout } = useAuth();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    let active = true;
+
+    async function refreshNotificationCounts() {
+      try {
+        const response = await platformOwnerApi.getNotificationCounts();
+        if (active && response?.success) {
+          setNotificationCounts({
+            applications: Number(response.counts?.applications || 0),
+            collections: Number(response.counts?.collections || 0),
+          });
+        }
+      } catch {
+        // Keep the last known counts if the request temporarily fails.
+      }
+    }
+
+    refreshNotificationCounts();
+    const intervalId = window.setInterval(refreshNotificationCounts, 30000);
+
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+    };
+  }, []);
 
   const fullName = [profile?.first_name, profile?.last_name]
     .filter(Boolean)
@@ -109,7 +140,10 @@ export default function PlatformOwnerLayout() {
         <div className="nav-label">MANAGEMENT</div>
 
         <nav className="navigation">
-          {navigation.map(({ label, icon: Icon, path, end }) => (
+          {navigation.map(({ label, icon: Icon, path, end, badgeKey }) => {
+            const count = badgeKey ? Number(notificationCounts[badgeKey] || 0) : 0;
+
+            return (
             <NavLink
               key={path}
               to={path}
@@ -122,8 +156,17 @@ export default function PlatformOwnerLayout() {
             >
               <Icon size={19} strokeWidth={1.8} />
               <span>{label}</span>
+              {count > 0 && (
+                <span
+                  className="nav-link-badge"
+                  aria-label={`${count} unread notifications`}
+                >
+                  {count > 99 ? "99+" : count}
+                </span>
+              )}
             </NavLink>
-          ))}
+            );
+          })}
         </nav>
 
         <div className="sidebar-bottom">

@@ -2196,7 +2196,7 @@ button { font: inherit; cursor: pointer; }
   .sidebar-is-collapsed .workspace-info,
   .sidebar-is-collapsed .workspace-switcher > svg,
   .sidebar-is-collapsed .nav-label,
-  .sidebar-is-collapsed .nav-link span,
+  .sidebar-is-collapsed .nav-link span:not(.nav-link-badge),
   .sidebar-is-collapsed .profile-info {
     display: none;
   }
@@ -17210,6 +17210,7 @@ button { font: inherit; cursor: pointer; }
 }
 
 .platform-owner-shell .nav-link {
+  position: relative;
   min-height: 42px;
   padding: 10px 12px;
   gap: 12px;
@@ -17218,6 +17219,23 @@ button { font: inherit; cursor: pointer; }
   color: #9baac1;
   font-size: 12px;
   transition: background .18s ease, color .18s ease, border-color .18s ease;
+}
+
+.platform-owner-shell .nav-link-badge {
+  margin-left: auto;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: #e45b62;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
 
 .platform-owner-shell .nav-link:hover {
@@ -25393,4 +25411,15 @@ form.platform-owner-toolbar {
 .platform-owner-shell .platform-owner-user-verification-page
 .platform-owner-table tbody tr:hover td .platform-owner-finance-muted {
   color: #a9bfd8 !important;
+}
+
+
+.platform-owner-shell.sidebar-is-collapsed .nav-link-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  margin-left: 0;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 3px;
 }
