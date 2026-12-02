@@ -4,10 +4,11 @@ import calendar
 from datetime import date, datetime, timedelta, timezone
 from uuid import uuid4, UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from ..extensions import db
+from ..models.platform_accounting import PlatformJournalLine
 from ..models import (
     PlatformFinancialAccount,
     PlatformJournalEntry,
@@ -831,6 +832,36 @@ def disburse_platform_loan(
     if cash_ledger is None:
         raise PlatformLendingValidationError(
             "The selected financial account has no active debit-balance asset ledger."
+        )
+
+    # Check actual available cash using posted entries only.
+    # The financial account and cash ledger are already locked above.
+    available_minor = db.session.execute(
+        select(
+            func.coalesce(
+                func.sum(
+                    PlatformJournalLine.debit_minor
+                    - PlatformJournalLine.credit_minor
+                ),
+                0,
+            )
+        )
+        .join(
+            PlatformJournalEntry,
+            PlatformJournalEntry.id == PlatformJournalLine.journal_entry_id,
+        )
+        .where(
+            PlatformJournalLine.ledger_account_id == cash_ledger.id,
+            PlatformJournalLine.currency_code == loan.currency_code,
+            PlatformJournalEntry.status == "posted",
+        )
+    ).scalar_one()
+
+    if available_minor < amount_minor:
+        raise PlatformLendingValidationError(
+            "Insufficient funds in the selected platform financial account. "
+            f"Available: {available_minor} {loan.currency_code}; "
+            f"required: {amount_minor} {loan.currency_code}."
         )
 
     receivable_ledger = db.session.execute(

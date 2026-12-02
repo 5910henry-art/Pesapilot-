@@ -1972,6 +1972,28 @@ class PesaPilotTestCase(unittest.TestCase):
 
         return investor, contribution
 
+    def fund_platform_cash_for_test(self, amount_minor):
+        entry = create_platform_draft_entry(
+            created_by=self.user.id,
+            reference=f"PL-TEST-CASH-{uuid4().hex[:12]}",
+            description="Test platform cash funding",
+            transaction_date=datetime.now(timezone.utc),
+            lines=[
+                {
+                    "ledger_account_id": self.platform_cash_ledger.id,
+                    "debit_minor": amount_minor,
+                    "credit_minor": 0,
+                },
+                {
+                    "ledger_account_id": self.platform_equity_ledger.id,
+                    "debit_minor": 0,
+                    "credit_minor": amount_minor,
+                },
+            ],
+        )
+        post_platform_entry(entry_id=entry.id, posted_by=self.user.id)
+        return entry
+
     def test_platform_loan_service_creates_loan_from_approved_application(self):
         application = self.create_approved_platform_application(
             requested_principal_minor=100000,
@@ -2138,6 +2160,7 @@ class PesaPilotTestCase(unittest.TestCase):
 
     def test_platform_loan_partial_disbursement_records_funding_tranche(self):
         account = self.create_platform_accounting_setup()
+        self.fund_platform_cash_for_test(40000)
         application = self.create_approved_platform_application()
         loan = create_platform_loan_from_application(
             application_id=application.id
@@ -2423,6 +2446,7 @@ class PesaPilotTestCase(unittest.TestCase):
 
     def test_workspace_business_platform_loan_disburses_to_business_account(self):
         platform_account = self.create_platform_accounting_setup()
+        self.fund_platform_cash_for_test(100000)
 
         business_account = FinancialAccount(
             workspace_id=self.business_workspace.id,
@@ -2545,6 +2569,7 @@ class PesaPilotTestCase(unittest.TestCase):
 
     def test_platform_loan_partial_disbursement_records_funding_tranche(self):
         account = self.create_platform_accounting_setup()
+        self.fund_platform_cash_for_test(40000)
         application = self.create_approved_platform_application()
         loan = create_platform_loan_from_application(
             application_id=application.id
@@ -2652,6 +2677,72 @@ class PesaPilotTestCase(unittest.TestCase):
         self.assertEqual(sum(line.debit_minor for line in lines), 100000)
         self.assertEqual(sum(line.credit_minor for line in lines), 100000)
 
+    def test_platform_loan_disbursement_rejects_zero_cash_balance(self):
+        account = self.create_platform_accounting_setup()
+        application = self.create_approved_platform_application(
+            approved_principal_minor=100000,
+        )
+        loan = create_platform_loan_from_application(
+            application_id=application.id
+        )
+
+        with self.assertRaisesRegex(
+            PlatformLendingValidationError,
+            "Insufficient funds",
+        ):
+            disburse_platform_loan(
+                loan_id=loan.id,
+                financial_account_id=account.id,
+                customer_financial_account_id=self.source_account.id,
+                amount_minor=100000,
+                funding_source="pesapilot_capital",
+                disbursement_date=datetime.now(timezone.utc),
+                recorded_by=self.user.id,
+            )
+
+        self.assertEqual(loan.principal_minor, 0)
+        self.assertEqual(loan.status, "created")
+        self.assertEqual(
+            PlatformLoanDisbursement.query.filter_by(
+                loan_id=loan.id
+            ).count(),
+            0,
+        )
+
+    def test_platform_loan_disbursement_rejects_insufficient_cash_balance(self):
+        account = self.create_platform_accounting_setup()
+        self.fund_platform_cash_for_test(99999)
+
+        application = self.create_approved_platform_application(
+            approved_principal_minor=100000,
+        )
+        loan = create_platform_loan_from_application(
+            application_id=application.id
+        )
+
+        with self.assertRaisesRegex(
+            PlatformLendingValidationError,
+            "Insufficient funds",
+        ):
+            disburse_platform_loan(
+                loan_id=loan.id,
+                financial_account_id=account.id,
+                customer_financial_account_id=self.source_account.id,
+                amount_minor=100000,
+                funding_source="pesapilot_capital",
+                disbursement_date=datetime.now(timezone.utc),
+                recorded_by=self.user.id,
+            )
+
+        self.assertEqual(loan.principal_minor, 0)
+        self.assertEqual(loan.status, "created")
+        self.assertEqual(
+            PlatformLoanDisbursement.query.filter_by(
+                loan_id=loan.id
+            ).count(),
+            0,
+        )
+
     def test_platform_loan_disbursement_rejects_amount_above_approval(self):
         account = self.create_platform_accounting_setup()
         application = self.create_approved_platform_application(
@@ -2702,6 +2793,7 @@ class PesaPilotTestCase(unittest.TestCase):
 
     def test_one_time_platform_loan_uses_product_maturity_snapshot(self):
         account = self.create_platform_accounting_setup()
+        self.fund_platform_cash_for_test(100000)
         product = self.create_platform_loan_product(
             interest_method="flat",
             interest_rate_percent=Decimal("10"),
@@ -2754,6 +2846,7 @@ class PesaPilotTestCase(unittest.TestCase):
 
     def create_funded_business_platform_loan_for_repayment(self):
         platform_account = self.create_platform_accounting_setup()
+        self.fund_platform_cash_for_test(100000)
 
         business_account = FinancialAccount(
             workspace_id=self.business_workspace.id,
@@ -2819,6 +2912,7 @@ class PesaPilotTestCase(unittest.TestCase):
 
     def create_funded_platform_loan_for_repayment(self):
         account = self.create_platform_accounting_setup()
+        self.fund_platform_cash_for_test(100000)
         application = self.create_approved_platform_application(
             approved_principal_minor=100000,
             term_count=6,
@@ -7360,6 +7454,7 @@ class PesaPilotTestCase(unittest.TestCase):
 
     def test_platform_owner_can_fully_disburse_platform_loan(self):
         financial_account = self.create_platform_accounting_setup()
+        self.fund_platform_cash_for_test(100000)
         application = self.create_approved_platform_application()
         loan = create_platform_loan_from_application(
             application_id=application.id
