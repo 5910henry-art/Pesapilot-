@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { NavLink, Outlet, useNavigate, useOutletContext } from "react-router-dom";
 import {
   LayoutDashboard,
   Package,
@@ -15,21 +15,31 @@ import {
   PanelLeftOpen,
   ShieldCheck,
   CircleUserRound,
+  Settings,
 } from "lucide-react";
 import { useAuth } from "../context/useAuth";
 import { platformOwnerApi } from "../api/client";
 import SessionExpiryGuard from "../components/SessionExpiryGuard";
 
 const navigation = [
-  { label: "Overview", icon: LayoutDashboard, path: "/platform-owner", end: true },
-  { label: "Loan Products", icon: Package, path: "/platform-owner/products" },
-  { label: "Applications", icon: ClipboardList, path: "/platform-owner/applications", badgeKey: "applications" },
-  { label: "Loan Portfolio", icon: BriefcaseBusiness, path: "/platform-owner/loans" },
-  { label: "Collections", icon: Wallet, path: "/platform-owner/collections", badgeKey: "collections" },
-  { label: "User verification", icon: ShieldCheck, path: "/platform-owner/user-verification" },
-  { label: "Funding & Investors", icon: Landmark, path: "/platform-owner/funding" },
-  { label: "Accounting", icon: BookOpen, path: "/platform-owner/accounting" },
+  { label: "Overview", icon: LayoutDashboard, path: "/platform-owner", end: true, permission: "overview.view" },
+  { label: "Loan Products", icon: Package, path: "/platform-owner/products", permission: "products.view" },
+  { label: "Applications", icon: ClipboardList, path: "/platform-owner/applications", badgeKey: "applications", permission: "applications.view" },
+  { label: "Loan Portfolio", icon: BriefcaseBusiness, path: "/platform-owner/loans", permission: "loans.view" },
+  { label: "Collections", icon: Wallet, path: "/platform-owner/collections", badgeKey: "collections", permission: "collections.view" },
+  { label: "User verification", icon: ShieldCheck, path: "/platform-owner/user-verification", permission: "verification.view" },
+  { label: "Funding & Investors", icon: Landmark, path: "/platform-owner/funding", permission: "funding.view" },
+  { label: "Accounting", icon: BookOpen, path: "/platform-owner/accounting", permission: "accounting.view" },
+  { label: "Administration", icon: Settings, path: "/platform-owner/administration", ownerOnly: true },
 ];
+
+const roleLabels = {
+  owner: "Platform owner",
+  super_admin: "Super admin",
+  finance_admin: "Finance admin",
+  support_admin: "Support admin",
+  compliance_admin: "Compliance admin",
+};
 
 export default function PlatformOwnerLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -41,6 +51,8 @@ export default function PlatformOwnerLayout() {
   });
   const { user, profile, logout } = useAuth();
   const navigate = useNavigate();
+  const access = useOutletContext() || {};
+  const roleLabel = roleLabels[access.role] || "Platform administrator";
 
   useEffect(() => {
     let active = true;
@@ -90,7 +102,7 @@ export default function PlatformOwnerLayout() {
 
   const fullName = [profile?.first_name, profile?.last_name]
     .filter(Boolean)
-    .join(" ") || user?.email || "Platform owner";
+    .join(" ") || user?.email || "Platform administrator";
 
   async function handleLogout() {
     if (loggingOut) return;
@@ -152,7 +164,7 @@ export default function PlatformOwnerLayout() {
             <ShieldCheck size={19} />
           </div>
           <div className="workspace-info">
-            <strong>Platform owner</strong>
+            <strong>{roleLabel}</strong>
             <span>PesaPilot Lending Business</span>
           </div>
         </div>
@@ -160,7 +172,13 @@ export default function PlatformOwnerLayout() {
         <div className="nav-label">MANAGEMENT</div>
 
         <nav className="navigation">
-          {navigation.map(({ label, icon: Icon, path, end, badgeKey }) => {
+          {navigation
+            .filter(({ permission, ownerOnly }) =>
+              ownerOnly
+                ? access.is_owner === true
+                : access.is_owner === true || access.permissions?.includes(permission)
+            )
+            .map(({ label, icon: Icon, path, end, badgeKey }) => {
             const count = badgeKey ? Number(notificationCounts[badgeKey] || 0) : 0;
 
             return (
@@ -239,7 +257,7 @@ export default function PlatformOwnerLayout() {
         </header>
 
         <div className="page-content">
-          <Outlet />
+          <Outlet context={access} />
         </div>
       </main>
     </div>

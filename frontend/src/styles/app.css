@@ -25423,3 +25423,154 @@ form.platform-owner-toolbar {
   height: 17px;
   padding: 0 3px;
 }
+
+/* PesaPilot Administration page */
+.platform-owner-page .platform-owner-card {
+  min-width: 0;
+  padding: 21px;
+  border: 1px solid var(--owner-border);
+  border-radius: 15px;
+  background: #fff;
+  box-shadow: 0 3px 12px rgb(24 54 38 / 4%);
+}
+
+.platform-owner-page .platform-owner-card > .platform-owner-page-heading {
+  margin-bottom: 17px;
+}
+
+.platform-owner-page .platform-owner-toolbar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.platform-owner-page .platform-owner-toolbar > * {
+  min-width: 0;
+}
+
+.platform-owner-page .platform-owner-form {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.platform-owner-page .platform-owner-role-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.platform-owner-page .platform-owner-role-card {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--owner-border);
+  border-radius: 12px;
+  background: #f8fbf9;
+}
+
+.platform-owner-page .platform-owner-role-card h3 {
+  margin: 0 0 7px;
+  color: var(--owner-ink);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.platform-owner-page .platform-owner-role-card p {
+  margin: 0;
+  color: var(--owner-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.platform-owner-page .platform-owner-table-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.platform-owner-page .platform-owner-button.small {
+  min-height: 31px;
+  padding: 6px 10px;
+  font-size: 11px;
+}
+
+.platform-owner-page .platform-owner-button:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+.platform-owner-page .platform-owner-form-hint {
+  color: var(--owner-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.platform-owner-page .platform-owner-notice {
+  border-radius: 11px;
+}
+
+.platform-owner-shell .platform-owner-page .platform-owner-card {
+  border-color: #29394f;
+  background: linear-gradient(145deg, #142237, #101b2c 85%);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 13%);
+}
+
+.platform-owner-shell .platform-owner-page .platform-owner-role-card {
+  border-color: #304158;
+  background: #0f1c2e;
+}
+
+.platform-owner-shell .platform-owner-page .platform-owner-role-card h3 {
+  color: #e8eef9;
+}
+
+.platform-owner-shell .platform-owner-page .platform-owner-role-card p {
+  color: #91a0b8;
+}
+
+.platform-owner-shell .platform-owner-page .platform-owner-table-wrap {
+  border-color: #29394f;
+  background: #101b2c;
+}
+
+.platform-owner-shell .platform-owner-page .platform-owner-table th {
+  background: #1b2b40;
+  color: #a9bad3;
+}
+
+.platform-owner-shell .platform-owner-page .platform-owner-table td {
+  border-color: #26364b;
+  color: #d5deeb;
+}
+
+.platform-owner-shell .platform-owner-page .platform-owner-table tbody tr:hover {
+  background: #1a2a40;
+}
+
+.platform-owner-shell .platform-owner-page .platform-owner-form-hint {
+  color: #91a0b8;
+}
+
+.platform-owner-shell .platform-owner-page .platform-owner-eyebrow {
+  color: #55c9e8;
+}
+
+@media (max-width: 700px) {
+  .platform-owner-page .platform-owner-card {
+    padding: 15px;
+  }
+
+  .platform-owner-page .platform-owner-toolbar {
+    grid-template-columns: 1fr;
+  }
+
+  .platform-owner-page .platform-owner-role-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .platform-owner-page .platform-owner-table-actions {
+    min-width: 125px;
+  }
+}

@@ -9,6 +9,46 @@ from sqlalchemy.orm import Mapped, mapped_column
 from ..extensions import db
 
 
+PLATFORM_ROLE_PERMISSIONS = {
+    "super_admin": frozenset({
+        "overview.view", "reports.view",
+        "products.view", "products.manage",
+        "applications.view", "applications.manage",
+        "loans.view", "loans.manage",
+        "collections.view", "collections.manage",
+        "funding.view", "accounting.view",
+        "verification.view",
+    }),
+    "finance_admin": frozenset({
+        "overview.view", "reports.view",
+        "applications.view", "loans.view",
+        "collections.view", "collections.manage",
+        "funding.view", "funding.manage",
+        "accounting.view", "accounting.manage",
+    }),
+    "support_admin": frozenset({
+        "overview.view", "reports.view",
+        "products.view", "applications.view",
+        "loans.view", "collections.view",
+        "verification.view",
+    }),
+    "compliance_admin": frozenset({
+        "overview.view", "reports.view",
+        "applications.view", "loans.view",
+        "collections.view", "funding.view",
+        "accounting.view",
+        "verification.view", "verification.manage",
+        "audit.view",
+    }),
+}
+
+
+PLATFORM_ADMIN_ROLES = frozenset({
+    "owner",
+    *PLATFORM_ROLE_PERMISSIONS.keys(),
+})
+
+
 class PlatformAdmin(db.Model):
     """Grants platform-level administrative access to a user."""
 
@@ -53,7 +93,8 @@ class PlatformAdmin(db.Model):
 
     __table_args__ = (
         CheckConstraint(
-            "role IN ('owner', 'admin')",
+            "role IN ('owner', 'super_admin', 'finance_admin', "
+            "'support_admin', 'compliance_admin')",
             name="ck_platform_admin_role",
         ),
     )

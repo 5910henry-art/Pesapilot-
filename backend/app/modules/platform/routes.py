@@ -44,7 +44,9 @@ from app.models.core import (
     Currency, User, AuditLog, utc_now, Workspace, WorkspaceMember, FinancialAccount
 )
 from app.services.notifications import create_notification
-from app.models.platform_access import PlatformAdmin
+from app.models.platform_access import (
+    PlatformAdmin, PLATFORM_ADMIN_ROLES, PLATFORM_ROLE_PERMISSIONS,
+)
 from app.models.notifications import Notification
 from app.services.platform_lending import (
     PlatformLendingValidationError,
@@ -68,7 +70,9 @@ from app.services.platform_lending import (
 )
 
 from . import platform_bp
-from .security import platform_owner_required
+from .security import (
+    _active_platform_admin, platform_owner_required, platform_permission_required,
+)
 
 
 def _customer_application_workspace_access(application, user_id):
@@ -168,6 +172,346 @@ def check_owner_access():
     }), 200
 
 
+@platform_bp.get("/admin/access")
+@jwt_required()
+def check_platform_admin_access():
+    """Return the authenticated active platform administrator's access profile."""
+    user, admin, error = _active_platform_admin()
+    if error:
+        return error
+
+    if admin.role == "owner":
+        permissions = sorted({
+            permission
+            for role_permissions in PLATFORM_ROLE_PERMISSIONS.values()
+            for permission in role_permissions
+        })
+    else:
+        permissions = sorted(
+            PLATFORM_ROLE_PERMISSIONS.get(admin.role, frozenset())
+        )
+
+    return jsonify({
+        "success": True,
+        "role": admin.role,
+        "is_owner": admin.role == "owner",
+        "permissions": permissions,
+    }), 200
+
+
+
+
+def _active_owner_rows_for_update():
+    """Lock active owner grants while protecting the last active owner."""
+    return (
+        PlatformAdmin.query
+        .filter_by(role="owner", is_active=True)
+        .with_for_update()
+        .all()
+    )
+
+
+def _platform_admin_audit(actor_id, action, target_id, details):
+    db.session.add(AuditLog(
+        workspace_id=None,
+        user_id=actor_id,
+        action=action,
+        resource_type="platform_admin",
+        resource_id=str(target_id),
+        details=details,
+        ip_address=request.remote_addr,
+    ))
+
+
+@platform_bp.get("/owner/administrators")
+@platform_owner_required()
+def list_platform_administrators():
+    rows = (
+        db.session.query(PlatformAdmin, User.email)
+        .join(User, User.id == PlatformAdmin.user_id)
+        .order_by(PlatformAdmin.created_at.desc())
+        .all()
+    )
+
+    return jsonify({
+        "success": True,
+        "administrators": [
+            {
+                "user_id": str(admin.user_id),
+                "email": email,
+                "role": admin.role,
+                "is_active": admin.is_active,
+                "granted_by": (
+                    str(admin.granted_by) if admin.granted_by else None
+                ),
+                "created_at": admin.created_at.isoformat(),
+                "updated_at": admin.updated_at.isoformat(),
+            }
+            for admin, email in rows
+        ],
+        "roles": sorted(PLATFORM_ADMIN_ROLES),
+    }), 200
+
+
+@platform_bp.post("/owner/administrators")
+@platform_owner_required()
+def grant_platform_administrator():
+    data = request.get_json(silent=True) or {}
+    email = data.get("email")
+    role = data.get("role")
+
+    if not isinstance(email, str) or not email.strip():
+        return jsonify({
+            "success": False,
+            "message": "A valid user email is required.",
+        }), 400
+
+    if not isinstance(role, str) or role not in PLATFORM_ADMIN_ROLES:
+        return jsonify({
+            "success": False,
+            "message": "Invalid platform administrator role.",
+        }), 400
+
+    actor_id = UUID(str(get_jwt_identity()))
+    normalized_email = email.strip().lower()
+
+    try:
+        user = (
+            User.query
+            .filter(func.lower(User.email) == normalized_email)
+            .with_for_update()
+            .first()
+        )
+
+        if user is None:
+            return jsonify({
+                "success": False,
+                "message": "User account not found.",
+            }), 404
+
+        if not user.is_active:
+            return jsonify({
+                "success": False,
+                "message": "Cannot grant access to an inactive user.",
+            }), 409
+
+        existing = PlatformAdmin.query.filter_by(
+            user_id=user.id
+        ).with_for_update().first()
+
+        if existing is not None:
+            return jsonify({
+                "success": False,
+                "message": "This user already has a platform administrator record.",
+            }), 409
+
+        if role == "owner":
+            _active_owner_rows_for_update()
+
+        admin = PlatformAdmin(
+            user_id=user.id,
+            role=role,
+            is_active=True,
+            granted_by=actor_id,
+        )
+        db.session.add(admin)
+
+        _platform_admin_audit(
+            actor_id,
+            "platform_admin_granted",
+            user.id,
+            {"role": role},
+        )
+
+        db.session.commit()
+
+        return jsonify({
+            "success": True,
+            "message": "Platform administrator access granted.",
+            "administrator": {
+                "user_id": str(user.id),
+                "email": user.email,
+                "role": admin.role,
+                "is_active": admin.is_active,
+            },
+        }), 201
+
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception(
+            "Failed to grant platform administrator access"
+        )
+        return jsonify({
+            "success": False,
+            "message": "Unable to grant platform administrator access.",
+        }), 500
+
+
+@platform_bp.patch("/owner/administrators/<uuid:user_id>")
+@platform_owner_required()
+def update_platform_administrator(user_id):
+    data = request.get_json(silent=True) or {}
+    allowed_fields = {"role", "is_active"}
+
+    if not data or set(data) - allowed_fields:
+        return jsonify({
+            "success": False,
+            "message": "Provide only role and/or is_active.",
+        }), 400
+
+    if "role" in data and (
+        not isinstance(data["role"], str)
+        or data["role"] not in PLATFORM_ADMIN_ROLES
+    ):
+        return jsonify({
+            "success": False,
+            "message": "Invalid platform administrator role.",
+        }), 400
+
+    if "is_active" in data and type(data["is_active"]) is not bool:
+        return jsonify({
+            "success": False,
+            "message": "is_active must be true or false.",
+        }), 400
+
+    actor_id = UUID(str(get_jwt_identity()))
+
+    if user_id == actor_id:
+        return jsonify({
+            "success": False,
+            "message": "You cannot change your own platform administrator access.",
+        }), 409
+
+    try:
+        admin = (
+            PlatformAdmin.query
+            .filter_by(user_id=user_id)
+            .with_for_update()
+            .first()
+        )
+
+        if admin is None:
+            return jsonify({
+                "success": False,
+                "message": "Platform administrator not found.",
+            }), 404
+
+        old_role = admin.role
+        old_active = admin.is_active
+        new_role = data.get("role", old_role)
+        new_active = data.get("is_active", old_active)
+
+        if old_role == "owner" and old_active and (
+            new_role != "owner" or not new_active
+        ):
+            active_owners = _active_owner_rows_for_update()
+            if len(active_owners) <= 1:
+                return jsonify({
+                    "success": False,
+                    "message": "The last active platform owner cannot be demoted or deactivated.",
+                }), 409
+
+        admin.role = new_role
+        admin.is_active = new_active
+
+        _platform_admin_audit(
+            actor_id,
+            "platform_admin_updated",
+            user_id,
+            {
+                "old_role": old_role,
+                "new_role": new_role,
+                "old_is_active": old_active,
+                "new_is_active": new_active,
+            },
+        )
+
+        db.session.commit()
+
+        return jsonify({
+            "success": True,
+            "message": "Platform administrator updated.",
+            "administrator": {
+                "user_id": str(user_id),
+                "role": admin.role,
+                "is_active": admin.is_active,
+            },
+        }), 200
+
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception(
+            "Failed to update platform administrator"
+        )
+        return jsonify({
+            "success": False,
+            "message": "Unable to update platform administrator.",
+        }), 500
+
+
+@platform_bp.delete("/owner/administrators/<uuid:user_id>")
+@platform_owner_required()
+def revoke_platform_administrator(user_id):
+    actor_id = UUID(str(get_jwt_identity()))
+
+    if user_id == actor_id:
+        return jsonify({
+            "success": False,
+            "message": "You cannot revoke your own platform administrator access.",
+        }), 409
+
+    try:
+        admin = (
+            PlatformAdmin.query
+            .filter_by(user_id=user_id)
+            .with_for_update()
+            .first()
+        )
+
+        if admin is None:
+            return jsonify({
+                "success": False,
+                "message": "Platform administrator not found.",
+            }), 404
+
+        if admin.role == "owner" and admin.is_active:
+            active_owners = _active_owner_rows_for_update()
+            if len(active_owners) <= 1:
+                return jsonify({
+                    "success": False,
+                    "message": "The last active platform owner cannot be revoked.",
+                }), 409
+
+        revoked_role = admin.role
+
+        _platform_admin_audit(
+            actor_id,
+            "platform_admin_revoked",
+            user_id,
+            {
+                "role": revoked_role,
+                "was_active": admin.is_active,
+            },
+        )
+
+        db.session.delete(admin)
+        db.session.commit()
+
+        return jsonify({
+            "success": True,
+            "message": "Platform administrator access revoked.",
+        }), 200
+
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception(
+            "Failed to revoke platform administrator access"
+        )
+        return jsonify({
+            "success": False,
+            "message": "Unable to revoke platform administrator access.",
+        }), 500
+
 
 def _notify_platform_owners(
     *,
@@ -201,7 +545,7 @@ def _notify_platform_owners(
 
 
 @platform_bp.post("/owner/notifications/read-page")
-@platform_owner_required()
+@platform_permission_required('overview.view')
 def mark_owner_page_notifications_read():
     """Mark only the current owner's notifications for one page as read."""
     page_categories = {
@@ -260,7 +604,7 @@ def mark_owner_page_notifications_read():
 
 
 @platform_bp.get("/owner/notification-counts")
-@platform_owner_required()
+@platform_permission_required('overview.view')
 def owner_notification_counts():
     """Return unread notification counts for platform-owner sidebar pages."""
     try:
@@ -304,7 +648,7 @@ def owner_notification_counts():
 
 
 @platform_bp.get("/owner/users")
-@platform_owner_required()
+@platform_permission_required('verification.view')
 def list_owner_platform_users():
     """List registered users for manual contact verification."""
 
@@ -358,7 +702,7 @@ def list_owner_platform_users():
 
 
 @platform_bp.post("/owner/users/<user_id>/verify/<contact_type>")
-@platform_owner_required()
+@platform_permission_required('verification.manage')
 def manually_verify_user_contact(user_id, contact_type):
     """Manually verify one user contact after administrator checks evidence."""
 
@@ -446,7 +790,7 @@ def manually_verify_user_contact(user_id, contact_type):
 
 
 @platform_bp.get("/owner/reports/overview")
-@platform_owner_required()
+@platform_permission_required('overview.view')
 def get_owner_platform_overview():
     """Return platform-wide account, workspace, and recent activity metrics."""
     try:
@@ -499,7 +843,7 @@ def get_owner_platform_overview():
 
 
 @platform_bp.get("/owner/reports/portfolio")
-@platform_owner_required()
+@platform_permission_required('reports.view')
 def get_owner_platform_portfolio_report():
     """Return platform lending portfolio metrics grouped by currency."""
 
@@ -714,7 +1058,7 @@ def get_owner_platform_portfolio_report():
 
 
 @platform_bp.get("/owner/reports/accounting")
-@platform_owner_required()
+@platform_permission_required('accounting.view')
 def get_owner_accounting_report():
     """Generate platform financial statements from posted journal entries."""
     try:
@@ -982,7 +1326,7 @@ def get_owner_accounting_report():
         }), 500
 
 @platform_bp.get("/owner/collections")
-@platform_owner_required()
+@platform_permission_required('collections.view')
 def list_owner_platform_collections():
     """List pending repayments and overdue installments."""
 
@@ -1281,7 +1625,7 @@ def list_owner_platform_collections():
 
 
 @platform_bp.get("/owner/applications")
-@platform_owner_required()
+@platform_permission_required('applications.view')
 def list_owner_platform_applications():
     """List platform lending applications for the platform owner."""
 
@@ -1505,7 +1849,7 @@ def list_owner_platform_applications():
 
 
 @platform_bp.post("/owner/applications/<application_id>/decision")
-@platform_owner_required()
+@platform_permission_required('applications.manage')
 def decide_platform_application(application_id):
     """Approve or reject a pending platform lending application."""
 
@@ -1637,7 +1981,7 @@ def decide_platform_application(application_id):
 
 
 @platform_bp.post("/owner/applications/<application_id>/create-loan")
-@platform_owner_required()
+@platform_permission_required('loans.manage')
 def create_owner_platform_loan(application_id):
     """Create a platform loan from an approved application."""
 
@@ -1726,7 +2070,7 @@ def create_owner_platform_loan(application_id):
 
 
 @platform_bp.get("/owner/investors")
-@platform_owner_required()
+@platform_permission_required('funding.view')
 def list_owner_platform_investors():
     """List platform investors with their capital balances."""
 
@@ -1849,7 +2193,7 @@ def list_owner_platform_investors():
 
 
 @platform_bp.post("/owner/investors")
-@platform_owner_required()
+@platform_permission_required('funding.manage')
 def create_owner_platform_investor():
     """Register an investor in the platform lending operation."""
 
@@ -1936,7 +2280,7 @@ def create_owner_platform_investor():
 
 
 @platform_bp.get("/owner/investors/<investor_id>")
-@platform_owner_required()
+@platform_permission_required('funding.view')
 def get_owner_platform_investor(investor_id):
     """Return investor details, capital history, and active loan allocations."""
 
@@ -2205,7 +2549,7 @@ def _record_owner_investor_capital_transaction(
 
 
 @platform_bp.post("/owner/investors/<investor_id>/contributions")
-@platform_owner_required()
+@platform_permission_required('funding.manage')
 def record_owner_platform_investor_contribution(investor_id):
     return _record_owner_investor_capital_transaction(
         investor_id,
@@ -2214,7 +2558,7 @@ def record_owner_platform_investor_contribution(investor_id):
 
 
 @platform_bp.post("/owner/investors/<investor_id>/withdrawals")
-@platform_owner_required()
+@platform_permission_required('funding.manage')
 def record_owner_platform_investor_withdrawal(investor_id):
     return _record_owner_investor_capital_transaction(
         investor_id,
@@ -2343,7 +2687,7 @@ def reverse_owner_platform_investor_withdrawal(withdrawal_id):
 
 
 @platform_bp.get("/owner/loans")
-@platform_owner_required()
+@platform_permission_required('loans.view')
 def list_owner_platform_loans():
     """List the platform lending portfolio for the platform owner."""
 
@@ -2490,7 +2834,7 @@ def list_owner_platform_loans():
 
 
 @platform_bp.get("/owner/loans/<loan_id>")
-@platform_owner_required()
+@platform_permission_required('loans.view')
 def get_owner_platform_loan(loan_id):
     """Return complete platform loan details for the platform owner."""
 
@@ -2751,7 +3095,7 @@ def get_owner_platform_loan(loan_id):
 
 
 @platform_bp.get("/owner/loans/<loan_id>/customer-accounts")
-@platform_owner_required()
+@platform_permission_required('loans.view')
 def get_owner_platform_loan_customer_accounts(loan_id):
     """List eligible personal receiving accounts for a platform loan borrower."""
 
@@ -2842,7 +3186,7 @@ def get_owner_platform_loan_customer_accounts(loan_id):
 
 
 @platform_bp.post("/owner/loans/<loan_id>/disburse")
-@platform_owner_required()
+@platform_permission_required('loans.manage')
 def disburse_owner_platform_loan(loan_id):
     """Record a platform loan disbursement and its accounting entry."""
 
@@ -2994,7 +3338,7 @@ def disburse_owner_platform_loan(loan_id):
 
 
 @platform_bp.post("/owner/collections/payments/<payment_id>/confirm")
-@platform_owner_required()
+@platform_permission_required('collections.manage')
 def confirm_owner_platform_loan_payment(payment_id):
     """Confirm a pending platform loan repayment."""
 
@@ -3102,7 +3446,7 @@ def confirm_owner_platform_loan_payment(payment_id):
 
 
 @platform_bp.post("/owner/collections/payments/<payment_id>/reject")
-@platform_owner_required()
+@platform_permission_required('collections.manage')
 def reject_owner_platform_loan_payment(payment_id):
     """Reject a pending customer-reported platform loan repayment."""
 
@@ -3405,7 +3749,7 @@ def submit_platform_late_fee_payment_route(loan_id):
 
 
 @platform_bp.post("/owner/collections/late-fee-payments/<payment_id>/confirm")
-@platform_owner_required()
+@platform_permission_required('collections.manage')
 def confirm_platform_late_fee_payment_route(payment_id):
     try:
         payment_uuid = UUID(str(payment_id))
@@ -3444,7 +3788,7 @@ def confirm_platform_late_fee_payment_route(payment_id):
 
 
 @platform_bp.post("/owner/collections/late-fee-payments/<payment_id>/reject")
-@platform_owner_required()
+@platform_permission_required('collections.manage')
 def reject_platform_late_fee_payment_route(payment_id):
     try:
         payment_uuid = UUID(str(payment_id))
@@ -4330,7 +4674,7 @@ def _validate_owner_product_payload(data, existing=None):
 
 
 @platform_bp.get("/owner/accounting-settings")
-@platform_owner_required()
+@platform_permission_required('accounting.view')
 def get_owner_accounting_settings():
     """Return the platform's functional currency configuration."""
 
@@ -4461,7 +4805,7 @@ def update_owner_accounting_settings():
         }), 500
 
 @platform_bp.post("/owner/financial-accounts")
-@platform_owner_required()
+@platform_permission_required('funding.manage')
 def create_owner_platform_financial_account():
     """Create a platform financial account and its asset ledger atomically."""
 
@@ -4641,7 +4985,7 @@ def create_owner_platform_financial_account():
 
 
 @platform_bp.get("/owner/financial-accounts")
-@platform_owner_required()
+@platform_permission_required('funding.view')
 def list_owner_platform_financial_accounts():
     """List active platform-owned financial accounts for owner operations."""
     try:
@@ -4699,7 +5043,7 @@ def list_owner_platform_financial_accounts():
 
 
 @platform_bp.post("/owner/financial-accounts/<account_id>/funding")
-@platform_owner_required()
+@platform_permission_required('funding.manage')
 def fund_owner_platform_financial_account(account_id):
     """Post owner capital, other income, or an internal account transfer."""
     owner_id = _customer_id()
@@ -4860,7 +5204,7 @@ def fund_owner_platform_financial_account(account_id):
 
 
 @platform_bp.get("/owner/products")
-@platform_owner_required()
+@platform_permission_required('products.view')
 def list_owner_platform_loan_products():
     """List all platform lending products, including inactive products."""
     try:
@@ -4922,7 +5266,7 @@ def list_owner_platform_loan_products():
 
 
 @platform_bp.post("/owner/products")
-@platform_owner_required()
+@platform_permission_required('products.manage')
 def create_owner_platform_loan_product():
     """Create a platform lending product."""
     owner_id = _customer_id()
@@ -4976,7 +5320,7 @@ def create_owner_platform_loan_product():
 
 
 @platform_bp.patch("/owner/products/<product_id>")
-@platform_owner_required()
+@platform_permission_required('products.manage')
 def update_owner_platform_loan_product(product_id):
     """Update a platform lending product or its active status."""
     try:

@@ -66,16 +66,16 @@ export default function Login() {
 
       if (ownerMode) {
         try {
-          const access = await apiRequest("/platform/owner/access");
+          const access = await apiRequest("/platform/admin/access");
 
-          if (access.success !== true || access.role !== "owner") {
-            throw new Error("Platform Owner access is not available for this account.");
+          if (access.success !== true || typeof access.role !== "string") {
+            throw new Error("Platform administrator access is not available for this account.");
           }
         } catch (ownerError) {
           await logout();
 
           if (ownerError.status === 403) {
-            throw new Error("This account does not have Platform Owner access.");
+            throw new Error("This account does not have platform administrator access.");
           }
 
           if (ownerError.status === 401) {
@@ -83,7 +83,7 @@ export default function Login() {
           }
 
           throw new Error(
-            ownerError.message || "Unable to verify Platform Owner access."
+            ownerError.message || "Unable to verify platform administrator access."
           );
         }
 
@@ -195,10 +195,10 @@ export default function Login() {
           <span className="auth-eyebrow">
             {ownerMode ? "RESTRICTED ADMINISTRATOR ACCESS" : "WELCOME BACK"}
           </span>
-          <h1>{ownerMode ? "Platform Owner Login" : "Sign in to PesaPilot"}</h1>
+          <h1>{ownerMode ? "Platform Administrator Login" : "Sign in to PesaPilot"}</h1>
           <p>
             {ownerMode
-              ? "Sign in with your configured owner account."
+              ? "Sign in with your configured platform administrator account."
               : "Take control of your financial life."}
           </p>
         </div>

@@ -14113,6 +14113,436 @@ class PesaPilotTestCase(unittest.TestCase):
             0,
         )
 
+    def test_platform_admin_access_requires_authentication(self):
+        response = self.client.get("/api/v1/platform/admin/access")
+
+        self.assertEqual(response.status_code, 401, response.json)
+
+    def test_platform_admin_access_rejects_user_without_admin_record(self):
+        response = self.client.get(
+            "/api/v1/platform/admin/access",
+            headers=self.headers,
+        )
+
+        self.assertEqual(response.status_code, 403, response.json)
+
+    def test_platform_admin_access_returns_owner_permissions(self):
+        db.session.add(PlatformAdmin(
+            user_id=self.user.id,
+            role="owner",
+            is_active=True,
+        ))
+        db.session.commit()
+
+        response = self.client.get(
+            "/api/v1/platform/admin/access",
+            headers=self.headers,
+        )
+
+        self.assertEqual(response.status_code, 200, response.json)
+        self.assertTrue(response.json["success"])
+        self.assertEqual(response.json["role"], "owner")
+        self.assertTrue(response.json["is_owner"])
+        self.assertIn("funding.manage", response.json["permissions"])
+        self.assertIn("verification.manage", response.json["permissions"])
+        self.assertIn("applications.manage", response.json["permissions"])
+
+    def test_platform_admin_access_returns_scoped_role_permissions(self):
+        db.session.add(PlatformAdmin(
+            user_id=self.user.id,
+            role="finance_admin",
+            is_active=True,
+        ))
+        db.session.commit()
+
+        response = self.client.get(
+            "/api/v1/platform/admin/access",
+            headers=self.headers,
+        )
+
+        self.assertEqual(response.status_code, 200, response.json)
+        self.assertTrue(response.json["success"])
+        self.assertEqual(response.json["role"], "finance_admin")
+        self.assertFalse(response.json["is_owner"])
+        self.assertIn("funding.manage", response.json["permissions"])
+        self.assertIn("accounting.manage", response.json["permissions"])
+        self.assertNotIn("verification.manage", response.json["permissions"])
+
+    def test_platform_admin_access_rejects_inactive_administrator(self):
+        db.session.add(PlatformAdmin(
+            user_id=self.user.id,
+            role="finance_admin",
+            is_active=False,
+        ))
+        db.session.commit()
+
+        response = self.client.get(
+            "/api/v1/platform/admin/access",
+            headers=self.headers,
+        )
+
+        self.assertEqual(response.status_code, 403, response.json)
+
+    def test_platform_owner_can_list_platform_administrators(self):
+        db.session.add(PlatformAdmin(
+            user_id=self.user.id,
+            role="owner",
+            is_active=True,
+        ))
+        db.session.commit()
+
+        response = self.client.get(
+            "/api/v1/platform/owner/administrators",
+            headers=self.headers,
+        )
+
+        self.assertEqual(response.status_code, 200, response.json)
+        self.assertTrue(response.json["success"])
+        self.assertIn("owner", response.json["roles"])
+        self.assertEqual(len(response.json["administrators"]), 1)
+        self.assertEqual(
+            response.json["administrators"][0]["email"],
+            self.user.email,
+        )
+    def test_platform_owner_can_grant_scoped_administrator(self):
+        db.session.add(PlatformAdmin(
+            user_id=self.user.id,
+            role="owner",
+            is_active=True,
+        ))
+        target = User(
+            email=f"{uuid4().hex}@example.invalid",
+            password_hash="test-password-hash",
+            is_active=True,
+        )
+        db.session.add(target)
+        db.session.commit()
+
+        response = self.client.post(
+            "/api/v1/platform/owner/administrators",
+            headers=self.headers,
+            json={
+                "email": target.email,
+                "role": "finance_admin",
+            },
+        )
+
+        self.assertEqual(response.status_code, 201, response.json)
+        self.assertTrue(response.json["success"])
+        self.assertEqual(
+            response.json["administrator"]["role"],
+            "finance_admin",
+        )
+
+        admin = PlatformAdmin.query.filter_by(user_id=target.id).one()
+        self.assertEqual(admin.granted_by, self.user.id)
+        self.assertTrue(admin.is_active)
+
+        audit = AuditLog.query.filter_by(
+            action="platform_admin_granted",
+            resource_type="platform_admin",
+            resource_id=str(target.id),
+        ).one()
+        self.assertEqual(audit.details["role"], "finance_admin")
+    def test_platform_owner_can_update_and_deactivate_administrator(self):
+        db.session.add(PlatformAdmin(
+            user_id=self.user.id,
+            role="owner",
+            is_active=True,
+        ))
+        target = User(
+            email=f"{uuid4().hex}@example.invalid",
+            password_hash="test-password-hash",
+            is_active=True,
+        )
+        db.session.add(target)
+        db.session.flush()
+        db.session.add(PlatformAdmin(
+            user_id=target.id,
+            role="support_admin",
+            is_active=True,
+            granted_by=self.user.id,
+        ))
+        db.session.commit()
+
+        role_response = self.client.patch(
+            f"/api/v1/platform/owner/administrators/{target.id}",
+            headers=self.headers,
+            json={"role": "finance_admin"},
+        )
+        self.assertEqual(role_response.status_code, 200, role_response.json)
+        self.assertEqual(
+            PlatformAdmin.query.filter_by(user_id=target.id).one().role,
+            "finance_admin",
+        )
+
+        active_response = self.client.patch(
+            f"/api/v1/platform/owner/administrators/{target.id}",
+            headers=self.headers,
+            json={"is_active": False},
+        )
+        self.assertEqual(active_response.status_code, 200, active_response.json)
+        self.assertFalse(
+            PlatformAdmin.query.filter_by(user_id=target.id).one().is_active
+        )
+
+        audits = AuditLog.query.filter_by(
+            action="platform_admin_updated",
+            resource_type="platform_admin",
+            resource_id=str(target.id),
+        ).count()
+        self.assertEqual(audits, 2)
+    def test_platform_owner_can_revoke_administrator_and_audit_it(self):
+        db.session.add(PlatformAdmin(
+            user_id=self.user.id,
+            role="owner",
+            is_active=True,
+        ))
+        target = User(
+            email=f"{uuid4().hex}@example.invalid",
+            password_hash="test-password-hash",
+            is_active=True,
+        )
+        db.session.add(target)
+        db.session.flush()
+        db.session.add(PlatformAdmin(
+            user_id=target.id,
+            role="support_admin",
+            is_active=True,
+            granted_by=self.user.id,
+        ))
+        db.session.commit()
+
+        response = self.client.delete(
+            f"/api/v1/platform/owner/administrators/{target.id}",
+            headers=self.headers,
+        )
+
+        self.assertEqual(response.status_code, 200, response.json)
+        self.assertIsNone(
+            PlatformAdmin.query.filter_by(user_id=target.id).first()
+        )
+        audit = AuditLog.query.filter_by(
+            action="platform_admin_revoked",
+            resource_type="platform_admin",
+            resource_id=str(target.id),
+        ).one()
+        self.assertEqual(audit.details["role"], "support_admin")
+    def test_non_owner_cannot_manage_platform_administrators(self):
+        response = self.client.get(
+            "/api/v1/platform/owner/administrators",
+            headers=self.headers,
+        )
+        self.assertEqual(response.status_code, 403, response.json)
+
+        response = self.client.post(
+            "/api/v1/platform/owner/administrators",
+            headers=self.headers,
+            json={
+                "email": self.user.email,
+                "role": "support_admin",
+            },
+        )
+        self.assertEqual(response.status_code, 403, response.json)
+    def test_platform_owner_cannot_remove_own_access_and_can_manage_another_owner(self):
+        db.session.add(PlatformAdmin(
+            user_id=self.user.id,
+            role="owner",
+            is_active=True,
+        ))
+
+        actor = User(
+            email=f"{uuid4().hex}@example.invalid",
+            password_hash="test-password-hash",
+            is_active=True,
+        )
+        db.session.add(actor)
+        db.session.flush()
+        db.session.add(PlatformAdmin(
+            user_id=actor.id,
+            role="owner",
+            is_active=True,
+        ))
+        db.session.commit()
+
+        actor_token = create_access_token(identity=str(actor.id))
+        actor_headers = {"Authorization": f"Bearer {actor_token}"}
+
+        target_url = (
+            f"/api/v1/platform/owner/administrators/{self.user.id}"
+        )
+
+        demote = self.client.patch(
+            target_url,
+            headers=actor_headers,
+            json={"role": "support_admin"},
+        )
+        self.assertEqual(demote.status_code, 200, demote.json)
+
+        target = PlatformAdmin.query.filter_by(
+            user_id=self.user.id
+        ).one()
+        self.assertEqual(target.role, "support_admin")
+        self.assertTrue(target.is_active)
+
+        self_admin_url = (
+            f"/api/v1/platform/owner/administrators/{actor.id}"
+        )
+
+        for payload in (
+            {"role": "support_admin"},
+            {"is_active": False},
+        ):
+            response = self.client.patch(
+                self_admin_url,
+                headers=actor_headers,
+                json=payload,
+            )
+            self.assertEqual(response.status_code, 409, response.json)
+
+        revoke = self.client.delete(
+            self_admin_url,
+            headers=actor_headers,
+        )
+        self.assertEqual(revoke.status_code, 409, revoke.json)
+
+        actor_admin = PlatformAdmin.query.filter_by(
+            user_id=actor.id
+        ).one()
+        self.assertEqual(actor_admin.role, "owner")
+        self.assertTrue(actor_admin.is_active)
+
+
+
+    def test_platform_admin_view_permissions_follow_role_matrix(self):
+        admin = PlatformAdmin(
+            user_id=self.user.id,
+            role="super_admin",
+            is_active=True,
+        )
+        db.session.add(admin)
+        db.session.commit()
+
+        routes = {
+            "verification": "/api/v1/platform/owner/users",
+            "funding": "/api/v1/platform/owner/financial-accounts",
+            "collections": "/api/v1/platform/owner/collections",
+            "accounting": "/api/v1/platform/owner/accounting-settings",
+        }
+        expected = {
+            "super_admin": {
+                "verification": True,
+                "funding": True,
+                "collections": True,
+                "accounting": True,
+            },
+            "finance_admin": {
+                "verification": False,
+                "funding": True,
+                "collections": True,
+                "accounting": True,
+            },
+            "support_admin": {
+                "verification": True,
+                "funding": False,
+                "collections": True,
+                "accounting": False,
+            },
+            "compliance_admin": {
+                "verification": True,
+                "funding": True,
+                "collections": True,
+                "accounting": True,
+            },
+        }
+
+        for role, permissions in expected.items():
+            admin.role = role
+            db.session.commit()
+
+            for area, url in routes.items():
+                with self.subTest(role=role, area=area):
+                    response = self.client.get(
+                        url,
+                        headers=self.headers,
+                    )
+                    expected_status = (
+                        200 if permissions[area] else 403
+                    )
+                    self.assertEqual(
+                        response.status_code,
+                        expected_status,
+                        {
+                            "role": role,
+                            "area": area,
+                            "response": response.json,
+                        },
+                    )
+
+    def test_platform_admin_manage_permissions_and_owner_only_reversal(self):
+        admin = PlatformAdmin(
+            user_id=self.user.id,
+            role="super_admin",
+            is_active=True,
+        )
+        db.session.add(admin)
+        db.session.commit()
+
+        for role in (
+            "super_admin",
+            "finance_admin",
+            "support_admin",
+            "compliance_admin",
+        ):
+            admin.role = role
+            db.session.commit()
+
+            product_response = self.client.post(
+                "/api/v1/platform/owner/products",
+                headers=self.headers,
+                json={},
+            )
+            self.assertEqual(
+                product_response.status_code,
+                400 if role == "super_admin" else 403,
+                {
+                    "role": role,
+                    "action": "products.manage",
+                    "response": product_response.json,
+                },
+            )
+
+            verification_response = self.client.post(
+                f"/api/v1/platform/owner/users/{uuid4()}/verify/fax",
+                headers=self.headers,
+                json={},
+            )
+            self.assertEqual(
+                verification_response.status_code,
+                400 if role == "compliance_admin" else 403,
+                {
+                    "role": role,
+                    "action": "verification.manage",
+                    "response": verification_response.json,
+                },
+            )
+
+            reversal_response = self.client.post(
+                "/api/v1/platform/owner/collections/payments/"
+                "not-a-real-payment/reverse",
+                headers=self.headers,
+                json={},
+            )
+            self.assertEqual(
+                reversal_response.status_code,
+                403,
+                {
+                    "role": role,
+                    "action": "owner-only repayment reversal",
+                    "response": reversal_response.json,
+                },
+            )
+
 
 class AIManagerRulesEngineTestCase(unittest.TestCase):
     def setUp(self):

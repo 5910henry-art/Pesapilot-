@@ -31,6 +31,7 @@ import PlatformOwnerUserVerification from "./pages/PlatformOwnerUserVerification
 import PlatformOwnerCollections from "./pages/PlatformOwnerCollections";
 import PlatformOwnerFunding from "./pages/PlatformOwnerFunding";
 import PlatformOwnerAccounting from "./pages/PlatformOwnerAccounting";
+import PlatformOwnerAdministration from "./pages/PlatformOwnerAdministration";
 import Bills from "./pages/Bills";
 import Expenses from "./pages/Expenses";
 import AIManager from "./pages/AIManager";
@@ -80,6 +81,7 @@ export default function App() {
                 <Route path="/platform-owner/collections" element={<PlatformOwnerCollections />} />
                 <Route path="/platform-owner/funding" element={<PlatformOwnerFunding />} />
                 <Route path="/platform-owner/accounting" element={<PlatformOwnerAccounting />} />
+                <Route path="/platform-owner/administration" element={<PlatformOwnerAdministration />} />
               </Route>
             </Route>
           </Route>

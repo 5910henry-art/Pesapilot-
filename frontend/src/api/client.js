@@ -786,6 +786,34 @@ export const platformOwnerApi = {
     return apiRequest("/platform/owner/access");
   },
 
+  listAdministrators() {
+    return apiRequest("/platform/owner/administrators");
+  },
+
+  grantAdministrator(payload) {
+    return apiRequest("/platform/owner/administrators", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateAdministrator(userId, payload) {
+    return apiRequest(
+      `/platform/owner/administrators/${encodeURIComponent(userId)}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      }
+    );
+  },
+
+  revokeAdministrator(userId) {
+    return apiRequest(
+      `/platform/owner/administrators/${encodeURIComponent(userId)}`,
+      { method: "DELETE" }
+    );
+  },
+
   getNotificationCounts() {
     return apiRequest("/platform/owner/notification-counts");
   },

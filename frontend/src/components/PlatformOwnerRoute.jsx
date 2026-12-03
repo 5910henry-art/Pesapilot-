@@ -7,25 +7,33 @@ export default function PlatformOwnerRoute() {
   const { loading, isAuthenticated } = useAuth();
   const [checking, setChecking] = useState(true);
   const [allowed, setAllowed] = useState(false);
+  const [access, setAccess] = useState(null);
 
   useEffect(() => {
     let active = true;
 
     if (loading || !isAuthenticated) {
-      setChecking(false);
       return;
     }
 
-    setChecking(true);
 
-    apiRequest("/platform/owner/access")
+    apiRequest("/platform/admin/access")
       .then((data) => {
         if (active) {
-          setAllowed(data.success === true && data.role === "owner");
+          const validAccess =
+            data.success === true &&
+            typeof data.role === "string" &&
+            Array.isArray(data.permissions);
+
+          setAccess(validAccess ? data : null);
+          setAllowed(validAccess);
         }
       })
       .catch(() => {
-        if (active) setAllowed(false);
+        if (active) {
+          setAllowed(false);
+          setAccess(null);
+        }
       })
       .finally(() => {
         if (active) setChecking(false);
@@ -36,17 +44,21 @@ export default function PlatformOwnerRoute() {
     };
   }, [loading, isAuthenticated]);
 
-  if (loading || checking) {
-    return <div className="auth-loading-skeleton">Verifying platform owner access...</div>;
+  if (loading) {
+    return <div className="auth-loading-skeleton">Verifying platform administrator access...</div>;
   }
 
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
   }
 
+  if (checking) {
+    return <div className="auth-loading-skeleton">Verifying platform administrator access...</div>;
+  }
+
   if (!allowed) {
     return <Navigate to="/" replace />;
   }
 
-  return <Outlet />;
+  return <Outlet context={access} />;
 }
