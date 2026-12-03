@@ -25,9 +25,9 @@ const navigation = [
   { label: "Overview", icon: LayoutDashboard, path: "/platform-owner", end: true, permission: "overview.view" },
   { label: "Loan Products", icon: Package, path: "/platform-owner/products", permission: "products.view" },
   { label: "Applications", icon: ClipboardList, path: "/platform-owner/applications", badgeKey: "applications", permission: "applications.view" },
-  { label: "Loan Portfolio", icon: BriefcaseBusiness, path: "/platform-owner/loans", permission: "loans.view" },
+  { label: "Loan Portfolio", icon: BriefcaseBusiness, path: "/platform-owner/loans", badgeKey: "loans", permission: "loans.view" },
   { label: "Collections", icon: Wallet, path: "/platform-owner/collections", badgeKey: "collections", permission: "collections.view" },
-  { label: "User verification", icon: ShieldCheck, path: "/platform-owner/user-verification", permission: "verification.view" },
+  { label: "User verification", icon: ShieldCheck, path: "/platform-owner/user-verification", badgeKey: "verification", permission: "verification.view" },
   { label: "Funding & Investors", icon: Landmark, path: "/platform-owner/funding", permission: "funding.view" },
   { label: "Accounting", icon: BookOpen, path: "/platform-owner/accounting", permission: "accounting.view" },
   { label: "Administration", icon: Settings, path: "/platform-owner/administration", ownerOnly: true },
@@ -48,6 +48,8 @@ export default function PlatformOwnerLayout() {
   const [notificationCounts, setNotificationCounts] = useState({
     applications: 0,
     collections: 0,
+    loans: 0,
+    verification: 0,
   });
   const { user, profile, logout } = useAuth();
   const navigate = useNavigate();
@@ -64,6 +66,8 @@ export default function PlatformOwnerLayout() {
           setNotificationCounts({
             applications: Number(response.counts?.applications || 0),
             collections: Number(response.counts?.collections || 0),
+            loans: Number(response.counts?.loans || 0),
+            verification: Number(response.counts?.verification || 0),
           });
         }
       } catch {
@@ -86,13 +90,17 @@ export default function PlatformOwnerLayout() {
     if (!badgeKey) return;
 
     try {
-      await platformOwnerApi.markPageNotificationsRead(badgeKey);
+      if (badgeKey === "applications" || badgeKey === "collections") {
+        await platformOwnerApi.markPageNotificationsRead(badgeKey);
+      }
       const response = await platformOwnerApi.getNotificationCounts();
 
       if (response?.success) {
         setNotificationCounts({
           applications: Number(response.counts?.applications || 0),
           collections: Number(response.counts?.collections || 0),
+          loans: Number(response.counts?.loans || 0),
+          verification: Number(response.counts?.verification || 0),
         });
       }
     } catch {
@@ -197,7 +205,7 @@ export default function PlatformOwnerLayout() {
               {count > 0 && (
                 <span
                   className="nav-link-badge"
-                  aria-label={`${count} unread notifications`}
+                  aria-label={`${count} items requiring attention`}
                 >
                   {count > 99 ? "99+" : count}
                 </span>

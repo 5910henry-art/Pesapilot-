@@ -4269,8 +4269,38 @@ class PesaPilotTestCase(unittest.TestCase):
             password_hash="test-password-hash",
             is_active=True,
         )
+        other_user.email_verified = True
         db.session.add(other_user)
+        phone_pending_user = User(
+            email=f"{uuid4().hex}@example.invalid",
+            phone=f"+2547{uuid4().int % 100000000:08d}",
+            password_hash="test-password-hash",
+            is_active=True,
+            email_verified=True,
+            phone_verified=False,
+        )
+        inactive_pending_user = User(
+            email=f"{uuid4().hex}@example.invalid",
+            password_hash="test-password-hash",
+            is_active=False,
+            email_verified=False,
+        )
+        db.session.add_all([phone_pending_user, inactive_pending_user])
         db.session.flush()
+
+        for loan_status in ("created", "funding", "active"):
+            application = self.create_approved_platform_application()
+            db.session.add(PlatformLoan(
+                application_id=application.id,
+                customer_id=self.user.id,
+                product_id=application.product_id,
+                approved_principal_minor=application.approved_principal_minor,
+                currency_code="KES",
+                interest_method="none",
+                repayment_frequency="monthly",
+                term_count=application.term_count,
+                status=loan_status,
+            ))
 
         notifications = [
             Notification(
@@ -4332,6 +4362,8 @@ class PesaPilotTestCase(unittest.TestCase):
         self.assertEqual(response.json["counts"], {
             "applications": 1,
             "collections": 1,
+            "loans": 2,
+            "verification": 2,
         })
 
     def test_platform_owner_can_mark_only_selected_page_notifications_read(self):

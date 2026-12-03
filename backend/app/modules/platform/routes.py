@@ -634,6 +634,30 @@ def owner_notification_counts():
                     "loan_repayments",
                     "/platform-owner/collections",
                 ),
+                "loans": (
+                    db.session.query(func.count(PlatformLoan.id))
+                    .filter(PlatformLoan.status.in_(("created", "funding")))
+                    .scalar()
+                    or 0
+                ),
+                "verification": (
+                    db.session.query(func.count(User.id))
+                    .filter(
+                        User.is_active.is_(True),
+                        or_(
+                            and_(
+                                User.email.isnot(None),
+                                User.email_verified.is_(False),
+                            ),
+                            and_(
+                                User.phone.isnot(None),
+                                User.phone_verified.is_(False),
+                            ),
+                        ),
+                    )
+                    .scalar()
+                    or 0
+                ),
             },
         }), 200
 
